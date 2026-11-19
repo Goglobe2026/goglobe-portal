@@ -129,6 +129,29 @@ export interface Case {
   outlays?: CaseOutlay[];
   // The group tour this client (and the family) was added to from the case form.
   tourId?: string;
+  // ---- Visa journey: after the passport is handed in at the embassy / visa centre ----
+  // The day the passport and application were submitted. The day counter starts here — set by itself when the
+  // embassy / visa-centre appointment is marked Completed, or by hand on the file.
+  passportSubmittedDate?: string;
+  // How many days we expect the decision to take. Missing = the usual wait for that country (lib/visaFollowUp.ts).
+  expectedDays?: number;
+  // Each time someone asked the embassy / visa centre (or the client) for the visa status.
+  visaChecks?: VisaCheck[];
+  // The day Approved / Refused was recorded.
+  decisionDate?: string;
+  // ---- Brand: the review and referral asks after an approval ----
+  reviewAskedAt?: string;      // the day the review request was sent to the client
+  reviewClicks?: string[];     // which review links the client opened: 'google' | 'facebook' | 'website'
+  reviewConfirmed?: boolean;   // the client said / showed that the review is posted
+  referralAskedAt?: string;    // the day we asked them to send friends and family
+}
+
+// One follow-up on the visa status: what was asked, what we heard.
+export interface VisaCheck {
+  id: string;
+  date: string;      // YYYY-MM-DD
+  note: string;      // "Called VAC — still in process"
+  by?: string;       // who followed up
 }
 
 // One payout for a client file. It becomes an expense of category "Embassy fees"
@@ -308,6 +331,18 @@ export interface Loan {
   amountRepaid: number;
   status: 'Active' | 'Paid Off';
   notes: string;
+  // Loan tracker (Daily Book → Loans) — all optional, older loans keep working
+  instalment?: number;          // agreed amount per month
+  firstDue?: string;            // YYYY-MM-DD — when the first instalment is due; the next one is every month after
+  account?: string;             // the account the loan money left / entered when it was made
+  startTxId?: string;           // the Daily Book entry made when the loan was given / taken
+  payments?: LoanPayment[];     // every repayment recorded since the tracker was switched on
+}
+export interface LoanPayment {
+  id: string; date: string; amount: number;
+  account?: string;             // account the money came into (loan given) or went out of (loan taken)
+  txId?: string;                // the Daily Book entry for this payment
+  note?: string;
 }
 
 export interface ClientFeedback {
@@ -483,6 +518,8 @@ export interface PersonalExpense {
   amount: number;
   category: string;
   note: string;
+  account?: string;    // the Daily Book account the money was taken from (the account balance went down on `date`)
+  txId?: string;       // the Daily Book entry that moved the money — removed together with this record
 }
 
 export interface Appointment {
@@ -495,6 +532,8 @@ export interface Appointment {
   portal: string;
   consultant: string;
   status: 'Watching for slot' | 'Scheduled' | 'Completed' | 'Missed';
+  caseId?: string;   // the client file this appointment belongs to — it is booked from the file and listed in Appointments by itself
+  leadId?: string;   // …or the lead profile (a free consultation before there is a file)
 }
 
 export interface TeamMember {
@@ -549,6 +588,10 @@ export interface Transaction {
   amount: number;
   note: string;
   caseId?: string;
+  account?: string;      // BankAccount id the money went into / came out of. Empty = the default account.
+  voucher?: string;      // RV-0001 (money in) / PV-0001 (money out)
+  personalId?: string;   // set on a personal withdrawal — it stays in step with the Personal expenses record
+  loanId?: string;       // set on entries made by the loan tracker (a loan given or taken, a repayment) — they stay in step with the loan
   // Set when this expense was posted automatically from a campaign payment.
   campaignId?: string;
   adSpendId?: string;
@@ -622,8 +665,40 @@ export interface BankAccount {
   id: string;
   bankName: string;
   accountTitle: string;
-  accountNumber: string;
-  balance: number;
+  accountNumber: string;       // the number printed by the bank (or "—")
+  balance: number;             // typed-in balance (older way). Once `opening` is set, the Daily Book works the balance out instead.
+  // --- Daily Book ---
+  kind?: AccountKind;          // what sort of account this is
+  code?: string;               // our own short account number, e.g. 1001
+  opening?: number;            // balance on `openingDate`; setting it switches the account to automatic balances
+  openingDate?: string;        // YYYY-MM-DD — entries before this date are not counted
+  takes?: 'advance' | 'later'; // "where client money goes": a client's first payment lands here ('advance') or the later ones ('later')
+  takesFrom?: string;          // YYYY-MM-DD — the rule applies to payments received on or after this day
+}
+export type AccountKind = 'cash' | 'bank' | 'wallet' | 'savings';
+
+// Money moved between our own accounts (cash to bank, bank to savings…). It is not income and not an expense.
+export interface Transfer {
+  id: string;
+  date: string;
+  from: string;                // BankAccount id
+  to: string;                  // BankAccount id
+  amount: number;
+  note: string;
+  voucher?: string;            // TV-0001
+}
+
+// The cash count at the end of a day: what the books say should be in the drawer, and what was really counted.
+export interface DayClosing {
+  id: string;                  // dc_<date>
+  date: string;
+  account: string;             // BankAccount id of the cash account that was counted
+  expected: number;
+  counted: number;
+  diff: number;                // counted − expected
+  note: string;
+  by: string;
+  at: string;
 }
 
 export interface JournalVoucher {
@@ -710,11 +785,14 @@ export type Collections = {
   slotnotices: SlotNotice[];
   slotaudit: SlotAudit[];
   slotconfig: SlotConfig[];
+  transfers: Transfer[];
+  dayclosings: DayClosing[];
 };
 
 export type CollectionName = keyof Collections;
 
-export type Session = { type: 'ceo' } | { type: 'employee'; staffId: string };
+// `project` is the workspace this sign-in works in (see lib/projects.ts). Only the Head Manager can change it; a team member is always in the project their team belongs to.
+export type Session = { type: 'ceo'; project?: string } | { type: 'employee'; staffId: string; project?: string };
 
 
 // One quality check of a case file before it goes out. Newest check wins.

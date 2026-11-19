@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { collectionVersion, readCollection } from '@/lib/store';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import type { TeamMember } from '@/lib/types';
@@ -13,17 +14,17 @@ const LISTS = [
   'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials',
   'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances',
   'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters',
-  'messages', 'qcchecks', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig',
+  'messages', 'qcchecks', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
 ];
 const ADMIN_ONLY = [
   'bankaccounts', 'loans', 'personalexpenses', 'referralagents',
   'clientfeedback', 'journalvouchers', 'monthlyclosings', 'payrollcategories', 'staffadvances',
-  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig',
+  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
 ];
 
 const SLOT_LISTS = ['slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig'];
 
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   const session = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
   let admin = session.type === 'ceo';
@@ -41,3 +42,5 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({ now: Date.now(), versions }, { headers: { 'Cache-Control': 'no-store' } });
 }
+
+export const GET = scoped(_GET);

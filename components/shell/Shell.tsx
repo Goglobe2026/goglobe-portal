@@ -3,13 +3,14 @@ import { useAppData } from '@/lib/AppDataContext';
 import { LOGO_ICON } from '@/lib/logo';
 import { useEffect, useState } from 'react';
 import { sidebarSections, findGroupForTab } from '@/lib/navGroups';
+import { PROJECTS, projectOfSession, switchProject } from '@/lib/projects';
 import { myMessageId, unreadFor } from '@/lib/messages';
 import { Icon } from '@/components/ui/icons';
 import { ModuleHero, initials } from '@/components/ui/Kit';
 import { themeOf, themeVars } from '@/lib/moduleTheme';
 import { useHeroStats } from './useHeroStats';
+import { followUpsDue } from '@/lib/visaFollowUp';
 import { AssistantDock, openAssistant } from './AssistantDock';
-import { SlotReminderBanner, useSlotDue } from './SlotReminder';
 
 export const TITLES: Record<string, [string, string]> = {
   hub: ['GoGlobe Ops', 'Choose a module to get started'],
@@ -21,19 +22,20 @@ export const TITLES: Record<string, [string, string]> = {
   adsmanager: ['Ads Manager', 'Your Meta campaigns — status, spend and leads — set against the clients they brought and what those clients have paid'],
   campaigns: ['Campaigns', 'Ad and outreach performance, cost per lead and per conversion'],
   coach: ['Sales Coach', 'What to do next with each lead, how to follow up and convert, ready-made posts — and an assistant for when you are stuck'],
+  brand: ['Brand & Reviews', 'Visas approved, reviews on Google and Facebook, clients who send clients — and the monthly brand goals'],
+  visafollowups: ['Visa Follow-ups', 'Every passport at the embassy or visa centre — the day count, when to ask for the status, and which visas are taking too long'],
   testimonials: ['Success Stories', 'Client testimonials, star ratings, and your approval rate — your strongest trust signal'],
   'grp-cases': ['Cases & Clients', 'Active visa cases, appointments, and referral partners'],
   cases: ['Cases', 'Active and closed visa applications'],
   appointments: ['Appointments', 'Embassy dates, consultations and document collections — any time, any day'],
-  slotdesk: ['Slot Desk', 'Everyone waiting for a date, the times new dates open, who is on duty — and what middlemen cost us'],
   referralagents: ['Referral Agents', 'External partners who bring clients directly, paid on net profit — separate from your own staff'],
   grouptours: ['Group Tours', 'Package tour registrations, traveler rosters, and public QR verification'],
   'grp-hr': ['HR', 'Your team — records, attendance, and requests'],
   hr: ['HR Department', 'Employee records, roles, contracts, requests and performance'],
   attendance: ['Attendance', 'Check-in, check-out and duty timings, tracked daily'],
   'grp-finance': ['Finance', 'Money in, money out, and what we keep'],
-  money: ['Finance Overview', 'Where the money stands right now — what came in, what is still owed to us, what we spent and what we kept'],
-  accounts: ['Books & Banks', 'Every money entry, plus bank accounts, loans, journal vouchers and targets'],
+  money: ['Finance Home', 'Start here — press what you want to do, then read the month in plain words'],
+  accounts: ['Daily Book', 'Write each day’s money in and out — every account, loans, the cash count, and the money clients will pay later kept apart'],
   billing: ['Who Owes Us', 'Every client balance still owed, who is late, and one-tap payment reminders'],
   complaints: ['Complaints & Feedback', 'Log, assign and resolve client complaints, and see what clients rate you'],
   clientdocs: ['Client Documents', 'Original documents received from clients — where each one is right now'],
@@ -41,9 +43,9 @@ export const TITLES: Record<string, [string, string]> = {
   announcements: ['Announcements', 'Notices that appear in every employee’s own portal'],
   letters: ['Letters & Certificates', 'Experience, salary, appointment and warning letters on company letterhead'],
   payroll: ['Payroll', 'Monthly pay runs, payslips, pay categories, staff advances and payroll reports'],
-  profit: ['Profit & Growth', 'What we kept this month, the money that is not profit kept apart, and how the business is growing'],
-  closing: ['Month-End', 'Lock the month: cash in and out, the balance carried forward and every client balance still to collect'],
-  reports: ['Books & Banks', 'Every money entry, plus bank accounts, loans, journal vouchers and targets'],
+  profit: ['Monthly Report', 'What we kept this month, the money that is not profit kept apart, and how the business is growing'],
+  closing: ['Monthly Report', 'Lock the month: cash in and out, the balance carried forward and every client balance still to collect'],
+  reports: ['Daily Book', 'Write each day’s money in and out — every account, loans, the cash count, and the money clients will pay later kept apart'],
   payouts: ['Money Going Out', 'What is leaving the account — embassy fees, salaries, bonuses and commissions — against what clients will pay'],
   pricing: ['Pricing by country', 'Consultation, visa service and appointment fees'],
   'grp-quality': ['Quality & Team', 'Check files before they go out, and talk to your team privately'],
@@ -63,10 +65,10 @@ export function Shell({
   topAction?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const { session, setSession, team, leads, requests, clientFeedback, transactions, monthlyClosings, messages } = useAppData();
+  const { session, setSession, team, leads, cases, requests, clientFeedback, transactions, monthlyClosings, messages } = useAppData();
   const isCeo = session?.type === 'ceo' || (session?.type === 'employee' && !!team.find(t => t.id === session.staffId)?.isAdmin);
   const me = session?.type === 'employee' ? team.find(t => t.id === session.staffId) : null;
-  const isSlot = !isCeo && !!me?.slotDesk;      // "Slot Desk only": My Portal + Slot Desk
+  const project = projectOfSession(session);
   const title = TITLES[currentTab] || ['', ''];
   const heroStats = useHeroStats(currentTab);
   // the assistant (and anything else) can ask the portal to open a screen
@@ -83,12 +85,11 @@ export function Shell({
   // A gentle nudge: last month had activity but hasn't been closed yet.
   const prevMonthKey = (() => { const [y, m] = todayStr.slice(0, 7).split('-').map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
   const closingPending = isCeo && transactions.some(t => t.date.slice(0, 7) === prevMonthKey) && !monthlyClosings.some(c => c.month === prevMonthKey) ? 1 : 0;
-  const slotDue = useSlotDue(isCeo || isSlot);
   const ITEM_BADGES: Record<string, number> = {
     leads: overdueLeads,
-    slotdesk: slotDue.length,
+    visafollowups: followUpsDue(cases, todayStr).length,
     hr: pendingRequests + urgentFeedback,
-    closing: closingPending,
+    profit: closingPending,
     messages: unreadFor(messages, myMessageId(session)),
   };
 
@@ -144,6 +145,16 @@ export function Shell({
         <nav className="flex flex-col gap-0.5">
           {isCeo ? (
             <>
+              {session?.type === 'ceo' && (
+                <>
+                  {!collapsed && <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[.12em]" style={{ color: 'rgba(255,255,255,.42)' }}>Projects</div>}
+                  {PROJECTS.map(p => (
+                    <SideLink key={p.id} id={p.id === 'visit' ? 'visa' : 'education'} label={p.name} active={p.id === project.id}
+                      collapsed={collapsed} onClick={() => (p.id === project.id ? onTabChange('hub') : void switchProject(p.id))} />
+                  ))}
+                </>
+              )}
+              {!collapsed && <div className="px-2.5 pt-3 pb-1 text-[10.5px] font-bold uppercase tracking-[.12em]" style={{ color: 'rgba(255,255,255,.42)' }} data-testid="side-project">{project.name}</div>}
               <SideLink id="dashboard" label="Dashboard" active={currentTab === 'dashboard'} collapsed={collapsed} onClick={() => onTabChange('dashboard')} />
               {session?.type === 'ceo' && <SideLink id="dailyreport" label="Daily Report" active={currentTab === 'dailyreport'} collapsed={collapsed} onClick={() => onTabChange('dailyreport')} />}
               {sections.map(sec => (
@@ -157,15 +168,14 @@ export function Shell({
                       >{sec.label}</button>
                     )}
                   {sec.items.map(it => (
-                    <SideLink key={it.id} id={it.id} label={it.label} badge={ITEM_BADGES[it.id]} active={currentTab === it.id} collapsed={collapsed} onClick={() => onTabChange(it.id)} />
+                    <SideLink key={it.id} id={it.id} label={it.label} badge={ITEM_BADGES[it.id]} active={currentTab === it.id || !!it.also?.includes(currentTab)} collapsed={collapsed} onClick={() => onTabChange(it.id)} />
                   ))}
                 </div>
               ))}
             </>
           ) : (
             <>
-              <SideLink id="myportal" label="My Portal" active={!isSlot || currentTab === 'myportal'} collapsed={collapsed} badge={unreadFor(messages, myMessageId(session))} onClick={() => { if (isSlot) onTabChange('myportal'); }} />
-              {isSlot && <SideLink id="slotdesk" label="Slot Desk" active={currentTab === 'slotdesk'} collapsed={collapsed} badge={ITEM_BADGES.slotdesk} onClick={() => onTabChange('slotdesk')} />}
+              <SideLink id="myportal" label="My Portal" active={true} collapsed={collapsed} badge={unreadFor(messages, myMessageId(session))} onClick={() => {}} />
             </>
           )}
           <button onClick={logout} title="Log out" className="nav-link mt-3" style={{ color: '#F3B8B0', justifyContent: collapsed ? 'center' : undefined }}>
@@ -179,7 +189,7 @@ export function Shell({
             <span className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[13px] text-white flex-none" style={{ background: 'linear-gradient(135deg,#C9922E,#E0B04F)' }}>{initials(who)}</span>
             <div className="min-w-0">
               <b className="text-white block truncate text-[13px]">{who}</b>
-              {session?.type === 'ceo' ? 'Full access to every module' : isCeo ? 'Admin access, granted by the Head Manager' : isSlot ? 'Your own work, and Slot Desk' : 'You see only your own work'}
+              {session?.type === 'ceo' ? 'Full access to every module' : isCeo ? 'Admin access, granted by the Head Manager' : 'You see only your own work'}
             </div>
           </div>
         )}
@@ -190,10 +200,12 @@ export function Shell({
           style={{ borderBottom: '1px solid #E3E9F2', background: 'rgba(255,255,255,.82)', backdropFilter: 'blur(12px)' }}>
           <div className="flex items-center gap-2 text-[13px] text-[var(--muted)] min-w-0">
             <button onClick={() => onTabChange('hub')} className="hover:text-[var(--ink)] font-medium" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>Home</button>
-            {group && !group.standalone && group.id !== currentTab && !isSlot && (<><span>›</span><button onClick={() => onTabChange(group.id)} className="hover:text-[var(--ink)] font-medium" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>{group.label}</button></>)}
+            {group && !group.standalone && group.id !== currentTab && (<><span>›</span><button onClick={() => onTabChange(group.id)} className="hover:text-[var(--ink)] font-medium" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>{group.label}</button></>)}
             {currentTab !== 'hub' && (<><span>›</span><b className="text-[var(--ink)] truncate">{title[0]}</b></>)}
           </div>
           <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold px-2.5 py-1 rounded-full max-md:hidden" data-testid="project-badge" data-project={project.id}
+              style={{ background: `color-mix(in srgb, ${project.tone} 12%, white)`, color: project.tone }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: project.tone }} />{project.name}</span>
             <span className="text-[12px] text-[var(--muted)] max-md:hidden">{dateText}</span>
             {isCeo && topAction}
             <button className="btn btn-sm" onClick={() => openAssistant()} title="Ask the assistant"><span className="inline-flex items-center gap-1.5"><Icon id="assistant" size={14} />Assistant</span></button>
@@ -202,7 +214,6 @@ export function Shell({
 
         <div className="themed stage" style={themeVars(currentTab) as React.CSSProperties} data-tab={currentTab}>
           <div className="px-7 py-6 pb-20 max-w-[1320px] max-md:px-4" key={currentTab}>
-            {(isCeo || isSlot) && <SlotReminderBanner due={slotDue} />}
             {!noHero && (
               <div className="mb-5 no-print">
                 <ModuleHero tab={currentTab} title={title[0]} subtitle={title[1] || themeOf(currentTab).tagline} stats={heroStats} />

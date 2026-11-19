@@ -1,6 +1,7 @@
 import { getCaseStatusData } from '@/lib/case-verify';
 import { LOGO_FULL } from '@/lib/logo';
 import { FeedbackForm } from '@/components/ui/FeedbackForm';
+import { ReviewLinks } from '@/components/ui/ReviewLinks';
 
 const STAGES = ['Assessment', 'Documents', 'Manager Review', 'Appointment Booking', 'Submitted', 'Interview', 'Decision'];
 
@@ -72,6 +73,8 @@ export default async function CaseStatusPage({ params }: { params: Promise<{ cod
               <div className="text-[12px] text-[var(--muted)]">{data.documentsVerified} of {data.documentsTotal} documents verified</div>
             </div>
           )}
+
+          {data.status === 'Approved' && <ReviewLinks referenceCode={data.referenceCode} links={data.reviewLinks} />}
 
           <FeedbackForm referenceCode={data.referenceCode} />
 

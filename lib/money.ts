@@ -1,4 +1,5 @@
-import type { TeamMember, BankAccount, MonthlyClosing } from './types';
+import type { TeamMember, BankAccount, MonthlyClosing, Transfer } from './types';
+import { totalFunds } from './dailybook';
 import { computeMonth, monthLabel, shiftMonth, monthEnd, daysBetween, closingDueDate } from './finance';
 import { statementFor, keptApart, trend, compare, type ProfitInput, type TrendPoint } from './profit';
 import { upcomingPayouts, expectedCollections } from './payouts';
@@ -20,6 +21,7 @@ import { upcomingPayouts, expectedCollections } from './payouts';
 
 export interface MoneyInput extends ProfitInput {
   team: TeamMember[]; bankAccounts: BankAccount[]; monthlyClosings: MonthlyClosing[];
+  transfers?: Transfer[];     // moves between our own accounts (Daily Book); missing = none
 }
 
 export interface SpendGroup { id: 'staff' | 'passThrough' | 'advertising' | 'referral' | 'office'; label: string; note: string; amount: number }
@@ -121,7 +123,7 @@ export function moneyHome(month: string, d: MoneyInput, todayIso: string): Money
     kept: st.netProfit, keptShare: st.margin,
     stillOwed: f.pendingTotal, owedFiles: f.pendingRows.length, owingTop,
     lateNow, lateFiles,
-    bank: sum(d.bankAccounts.map(b => b.balance)),
+    bank: totalFunds(d.bankAccounts, d.transactions, d.transfers || [], todayIso),
     prev: cmp.prev ? { label: monthLabel(shiftMonth(month, -1)), received: cmp.prev.moneyIn, spent: cmp.prev.moneyOut, kept: cmp.prev.netProfit } : null,
     trend: trend(month, d, todayIso, 6),
     soon: soon.slice(0, 10), soonIn: sum(soon.filter(x => x.kind === 'in').map(x => x.amount)), soonOut: sum(soon.filter(x => x.kind === 'out').map(x => x.amount)),

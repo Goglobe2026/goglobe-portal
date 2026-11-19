@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { readCollection } from '@/lib/store';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import { syncAll, syncSource } from '@/lib/sourceSync';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 // "Sync now": brings in the leads of every active lead source (and any older
 // plain links), or of just one source when `sourceId` is given. Any signed-in
 // person may press it; the links themselves are only visible to admins.
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = verifySessionToken(token);
   if (!session) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
@@ -38,3 +39,5 @@ export async function POST(req: NextRequest) {
     tooOld: sum('tooOld'), totalRowsInSheet: sum('rows'), tagged: sum('tagged'), sheets,
   });
 }
+
+export const POST = scoped(_POST);

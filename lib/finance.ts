@@ -98,6 +98,16 @@ export function proRataFor(t: { contractStart?: string; lastWorkingDay?: string 
   return { workingDays, payableDays, from, to, note: notes.join(' · ') };
 }
 
+// Money that moves between us and a lender, a borrower or the owner is not income and not a cost. It changes the
+// account balances but must stay out of profit — a loan we give is not an expense, a repayment we receive is not income.
+export const FINANCING_IN = ['Loan received', 'Loan repayment received', 'Capital introduced'];
+// Money the Head Manager takes for personal use leaves the company account the same way, and is not a business cost either.
+export const PERSONAL_CATEGORY = 'Personal withdrawal';
+export const FINANCING_OUT = ['Loan given', 'Loan repayment', PERSONAL_CATEGORY];
+export const isPersonalDraw = (t: Pick<Transaction, 'type' | 'category'>) => t.type === 'Expense' && t.category === PERSONAL_CATEGORY;
+export const isFinancing = (t: Pick<Transaction, 'type' | 'category'>) =>
+  (t.type === 'Income' ? FINANCING_IN : FINANCING_OUT).includes(t.category);
+
 export function caseForTx(tx: Transaction, cases: Case[]): Case | undefined {
   if (tx.caseId) return cases.find(c => c.id === tx.caseId);
   if (!CLIENT_PAYMENT_CATEGORIES.includes(tx.category)) return undefined;
@@ -115,8 +125,11 @@ export type MonthFigures = ReturnType<typeof computeMonth>;
 export function computeMonth(month: string, transactions: Transaction[], cases: Case[], runs: PayRun[], todayIso: string) {
   const end = monthEnd(month);
   const inMonth = transactions.filter(t => t.date.slice(0, 7) === month);
-  const incomes = inMonth.filter(t => t.type === 'Income');
-  const expenses = inMonth.filter(t => t.type === 'Expense');
+  const incomes = inMonth.filter(t => t.type === 'Income' && !isFinancing(t));
+  const expenses = inMonth.filter(t => t.type === 'Expense' && !isFinancing(t));
+  const financingIn = inMonth.filter(t => t.type === 'Income' && isFinancing(t)).reduce((s, t) => s + t.amount, 0);
+  const financingOut = inMonth.filter(t => t.type === 'Expense' && isFinancing(t)).reduce((s, t) => s + t.amount, 0);   // loans given/repaid AND personal withdrawals
+  const personalOut = inMonth.filter(isPersonalDraw).reduce((s, t) => s + t.amount, 0);                                    // …of which taken for personal use
   const isClientPay = (t: Transaction) => CLIENT_PAYMENT_CATEGORIES.includes(t.category);
 
   // Every client payment, in date order, per case — lets us call a payment an
@@ -206,6 +219,7 @@ export function computeMonth(month: string, transactions: Transaction[], cases: 
   return {
     month, end, collections, otherIncome, otherIncomeTx, salaries, commissionsBonuses, otherExpenses,
     totalIn, totalOut, net: totalIn - totalOut,
+    financingIn, financingOut, personalOut,   // loans, capital and personal withdrawals: they move the bank but are not in profit
     collectionRows, expenseRows, staffPayments,
     newCaseCount: newCases.length, bookedValue, fromNew, fromEarlier, unlinked,
     pendingRows, pendingTotal, unpaidPayroll, unpaidPayrollTotal,

@@ -1,33 +1,37 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
-import { money, fmtDate, genId, today } from '@/lib/constants';
+import { fmtDate, today } from '@/lib/constants';
 import { Modal, ModalTitle, ModalFoot, Field, SectionHead, EmptyState } from '@/components/ui/Primitives';
-import { useToast } from '@/components/ui/Toast';
 import type { Appointment } from '@/lib/types';
+import { APPOINTMENT_STATUSES, STATUS_LABEL, bookable, fileOf } from '@/lib/appointments';
+import { AppointmentForm, waLink, type Who } from './AppointmentBook';
+import { useAppointmentStatus } from './useAppointmentStatus';
 
-function waLink(phone: string, text: string) {
-  const digits = (phone || '').replace(/[^0-9]/g, '').replace(/^0/, '92');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
-}
+// The list of every appointment. Appointments are not typed in here: they are booked from a client's file (Cases) or a
+// lead's profile and appear here by themselves. The button below only helps you pick the client first.
+
 function addDays(n: number) { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+const STATUS_COLOR: Record<string, string> = { 'Watching for slot': 'var(--gold)', Scheduled: 'var(--blue)', Completed: 'var(--green)', Missed: 'var(--red)' };
 
-const STATUSES = ['Watching for slot', 'Scheduled', 'Completed', 'Missed'] as const;
-const STATUS_COLOR: Record<string, string> = {
-  'Watching for slot': 'var(--gold)', Scheduled: 'var(--blue)', Completed: 'var(--green)', Missed: 'var(--red)',
-};
+function openFile(caseId: string) {
+  try { sessionStorage.setItem('open-case', caseId); } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent('goto-tab', { detail: 'cases' }));
+}
 
 export function Appointments() {
-  const { appointments, setAppointments, team } = useAppData();
+  const { appointments, setAppointments, team, cases } = useAppData();
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [showBook, setShowBook] = useState(false);
-  const [prefillDate, setPrefillDate] = useState('');
+  const [pick, setPick] = useState<null | { date: string }>(null);        // choosing a client to book for
+  const [booking, setBooking] = useState<null | { who: Who; date: string }>(null);
+  const [linking, setLinking] = useState<string | null>(null);              // an older appointment that has no client file yet
   const consultantName = (id: string) => team.find(t => t.id === id)?.name || 'Unassigned';
 
   const t0 = today(), t1 = addDays(1), weekEnd = addDays(7);
-  const groups: Record<string, Appointment[]> = { Today: [], Tomorrow: [], 'This week': [], Later: [], Past: [] };
+  const groups: Record<string, Appointment[]> = { 'Waiting for a date': [], Today: [], Tomorrow: [], 'This week': [], Later: [], Past: [] };
   [...appointments].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).forEach(a => {
-    if (a.date < t0) groups.Past.push(a);
+    if (a.status === 'Watching for slot') groups['Waiting for a date'].push(a);
+    else if (a.date < t0) groups.Past.push(a);
     else if (a.date === t0) groups.Today.push(a);
     else if (a.date === t1) groups.Tomorrow.push(a);
     else if (a.date <= weekEnd) groups['This week'].push(a);
@@ -39,15 +43,19 @@ export function Appointments() {
   const startPad = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(y, m, 0).getDate();
   const byDay: Record<string, Appointment[]> = {};
-  appointments.forEach(a => { if (a.date.slice(0, 7) === month) { (byDay[a.date] ||= []).push(a); } });
+  appointments.forEach(a => { if (a.status !== 'Watching for slot' && a.date.slice(0, 7) === month) { (byDay[a.date] ||= []).push(a); } });
 
   function remove(id: string) { setAppointments(prev => prev.filter(a => a.id !== id)); }
-  function setStatus(id: string, status: Appointment['status']) { setAppointments(prev => prev.map(a => a.id === id ? { ...a, status } : a)); }
+  const setStatus = useAppointmentStatus();
+  const fileFor = useMemo(() => { const o: Record<string, ReturnType<typeof fileOf>> = {}; appointments.forEach(a => { o[a.id] = fileOf(a, cases); }); return o; }, [appointments, cases]);
 
   return (
-    <div>
-      <SectionHead title="Booking calendar" count="click a day to book" action={
-        <button className="btn btn-primary ml-auto" onClick={() => { setPrefillDate(today()); setShowBook(true); }}>+ Book appointment</button>
+    <div data-testid="appointments-page">
+      <div className="card mb-3.5" style={{ background: 'var(--accent-soft)' }}>
+        <div className="text-[13px]"><b>How it works:</b> open a client’s file in <b>Cases</b> and press <b>+ Book an appointment</b> (or use <b>Schedule a visit</b> on a lead). It appears here by itself, with the client’s name and phone — nothing is typed twice. You can also pick the client below.</div>
+      </div>
+      <SectionHead title="Booking calendar" count="click a day to pick a client for it" action={
+        <button className="btn btn-primary ml-auto" onClick={() => setPick({ date: today() })} data-testid="appt-pick-open">+ Book for a client</button>
       } />
 
       <div className="card">
@@ -69,7 +77,7 @@ export function Appointments() {
             const dayAppts = byDay[dateStr] || [];
             const isToday = dateStr === today();
             return (
-              <div key={d} onClick={() => { setPrefillDate(dateStr); setShowBook(true); }}
+              <div key={d} onClick={() => setPick({ date: dateStr })}
                 className="cursor-pointer rounded-[10px] p-1.5 min-h-16 transition-shadow hover:shadow-sm"
                 style={{ border: `1px solid ${isToday ? 'var(--navy-light)' : 'var(--line)'}`, background: isToday ? 'var(--navy-50)' : '#fff' }}>
                 <div className="font-mono-ui text-[11px]" style={{ color: isToday ? 'var(--navy)' : 'var(--muted)', fontWeight: isToday ? 700 : 500 }}>{d}</div>
@@ -83,110 +91,100 @@ export function Appointments() {
             );
           })}
         </div>
-        <div className="text-[11.5px] text-[var(--faint)] mt-2.5">Click any day to book an appointment for that date. Dots show what&apos;s already booked — blue = scheduled, gold = watching for a slot, green = completed, red = missed.</div>
+        <div className="text-[11.5px] text-[var(--faint)] mt-2.5">Dots show what is booked — blue = booked, green = done, red = missed. Clients still waiting for a date are listed below.</div>
       </div>
 
       {appointments.length ? (
         <>
-          <SectionHead title="All appointments" count={`${appointments.length} total · any time, any day`} />
-          {(['Today', 'Tomorrow', 'This week', 'Later', 'Past'] as const).map(label => groups[label].length > 0 && (
+          <SectionHead title="All appointments" count={`${appointments.length} total`} />
+          {(['Waiting for a date', 'Today', 'Tomorrow', 'This week', 'Later', 'Past'] as const).map(label => groups[label].length > 0 && (
             <div key={label}>
               <SectionHead title={label} count={String(groups[label].length)} />
               <div className="card p-0 overflow-auto mb-4">
                 <table>
-                  <thead><tr><th>Date</th><th>Time</th><th>Client</th><th>Type</th><th>Visa centre / portal</th><th>Consultant</th><th>Status</th><th></th></tr></thead>
+                  <thead><tr><th>Date</th><th>Time</th><th>Client</th><th>For</th><th>Where</th><th>Consultant</th><th>Status</th><th></th></tr></thead>
                   <tbody>
-                    {groups[label].map(a => (
-                      <tr key={a.id}>
-                        <td className="font-mono-ui text-xs">{fmtDate(a.date)}</td>
-                        <td className="font-mono-ui text-xs">{a.time || 'Any time'}</td>
-                        <td className="font-medium">{a.clientName}{a.phone && <div className="font-mono-ui text-xs">{a.phone}</div>}</td>
-                        <td>{a.type}</td>
-                        <td>{a.portal && a.portal !== '—' ? a.portal : <span className="text-[var(--muted)]">—</span>}</td>
-                        <td>{consultantName(a.consultant)}</td>
-                        <td>
-                          <select className="border-none bg-transparent font-medium p-0.5" value={a.status} onChange={e => setStatus(a.id, e.target.value as Appointment['status'])}>
-                            {STATUSES.map(s => <option key={s}>{s}</option>)}
-                          </select>
-                        </td>
-                        <td>
-                          <div className="flex gap-1.5 justify-end">
-                            {a.phone && <a className="btn btn-sm" style={{ background: 'linear-gradient(135deg,#1FA463,#0B6E4F)', color: '#fff' }} target="_blank"
-                              href={waLink(a.phone, `Hello ${a.clientName}, this is GoGlobe Consultant regarding your ${a.type.toLowerCase()} on ${fmtDate(a.date)}.`)}>WhatsApp</a>}
-                            <button className="btn btn-sm btn-ghost btn-danger" onClick={() => remove(a.id)}>Remove</button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {groups[label].map(a => {
+                      const file = fileFor[a.id];
+                      return (
+                        <tr key={a.id} data-testid="appt-row" data-case={file?.id || ''} data-lead={a.leadId || ''}>
+                          <td className="font-mono-ui text-xs">{a.status === 'Watching for slot' ? <span className="text-[var(--muted)]">from {fmtDate(a.date)}</span> : fmtDate(a.date)}</td>
+                          <td className="font-mono-ui text-xs">{a.status === 'Watching for slot' ? '—' : a.time || 'Any time'}</td>
+                          <td className="font-medium">
+                            {a.clientName}{a.phone && <div className="font-mono-ui text-xs">{a.phone}</div>}
+                            {file
+                              ? <button className="chip mt-1" style={{ cursor: 'pointer', border: 'none' }} onClick={() => openFile(file.id)} data-testid="appt-open-file">Client file {file.referenceCode || ''} →</button>
+                              : a.leadId
+                                ? <span className="chip mt-1" data-testid="appt-lead">Lead profile</span>
+                                : <button className="chip mt-1" style={{ cursor: 'pointer', border: 'none', background: '#FCF1DC', color: '#8A5A00' }} onClick={() => setLinking(a.id)} data-testid="appt-unlinked">Not linked to a file — link it</button>}
+                          </td>
+                          <td>{a.type}</td>
+                          <td>{a.portal && a.portal !== '—' ? a.portal : <span className="text-[var(--muted)]">—</span>}</td>
+                          <td>{consultantName(a.consultant)}</td>
+                          <td>
+                            <select className="border-none bg-transparent font-medium p-0.5" style={{ color: STATUS_COLOR[a.status] }} value={a.status} onChange={e => setStatus(a.id, e.target.value as Appointment['status'])} data-testid="appt-status-pick">
+                              {APPOINTMENT_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                            </select>
+                          </td>
+                          <td>
+                            <div className="flex gap-1.5 justify-end">
+                              {a.phone && <a className="btn btn-sm" style={{ background: 'linear-gradient(135deg,#1FA463,#0B6E4F)', color: '#fff' }} target="_blank" rel="noreferrer"
+                                href={waLink(a.phone, `Hello ${a.clientName}, this is GoGlobe Consultant regarding your ${a.type.toLowerCase()}${a.status === 'Watching for slot' ? '' : ' on ' + fmtDate(a.date)}.`)}>WhatsApp</a>}
+                              <button className="btn btn-sm btn-ghost btn-danger" onClick={() => remove(a.id)} data-testid="appt-remove">Remove</button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
           ))}
         </>
-      ) : <EmptyState title="No appointments booked yet" body='Click a day on the calendar above, or use "+ Book appointment".' />}
+      ) : <EmptyState title="No appointments yet" body="Open a client’s file in Cases and press “+ Book an appointment” — it will appear here by itself." />}
 
-      <div className="card mt-4" style={{ background: 'var(--gold-50)' }}>
-        <div className="text-[12.5px]" style={{ color: '#6b4e10' }}>&quot;Watching for slot&quot; entries are checked manually on the visa centre&apos;s own site. Automated slot-booking bots aren&apos;t supported here — those portals ban automated access.</div>
-      </div>
-
-      <Modal open={showBook} onClose={() => setShowBook(false)}>
-        <BookForm prefillDate={prefillDate} onClose={() => setShowBook(false)} />
-      </Modal>
+      <Modal open={!!pick} onClose={() => setPick(null)}>{pick && <PickClient onClose={() => setPick(null)} onPick={who => { setBooking({ who, date: pick.date }); setPick(null); }} />}</Modal>
+      <Modal open={!!booking} onClose={() => setBooking(null)}>{booking && <AppointmentForm who={booking.who} startDate={booking.date} onClose={() => setBooking(null)} />}</Modal>
+      <Modal open={!!linking} onClose={() => setLinking(null)}>{linking && <PickClient filesOnly title="Link this appointment to a client file" onClose={() => setLinking(null)} onPick={who => {
+        if (who.kind === 'case') setAppointments(prev => prev.map(a => a.id === linking ? { ...a, caseId: who.c.id, clientName: who.c.name, phone: who.c.phone || a.phone } : a));
+        setLinking(null);
+      }} />}</Modal>
     </div>
   );
 }
 
-function BookForm({ prefillDate, onClose }: { prefillDate: string; onClose: () => void }) {
-  const { setAppointments, team } = useAppData();
-  const toast = useToast();
-  const [clientName, setClientName] = useState(''); const [phone, setPhone] = useState('');
-  const [date, setDate] = useState(prefillDate); const [time, setTime] = useState('10:00'); const [anytime, setAnytime] = useState(false);
-  const [type, setType] = useState('Free consultation'); const [portal, setPortal] = useState('');
-  const assignable = team.filter(t => ['Sales', 'Management'].includes(t.department) && (!t.employmentStatus || t.employmentStatus === 'Active'));
-  const [consultant, setConsultant] = useState(assignable[0]?.id || '');
-
-  function save() {
-    if (!clientName.trim()) { toast('Enter a client name'); return; }
-    if (phone) {
-      const msg = `Hello ${clientName}, this is GoGlobe Consultant. Your ${type.toLowerCase()} has been booked for ${fmtDate(date)}${!anytime ? ' at ' + time : ''}${portal ? ' — ' + portal : ''}. We look forward to assisting you.`;
-      window.open(waLink(phone, msg), '_blank');
-    }
-    setAppointments(prev => [...prev, {
-      id: genId('ap'), clientName, phone, date, time: anytime ? '' : time, type, portal, consultant, status: 'Scheduled',
-    }]);
-    toast(phone ? 'Booked — WhatsApp message opened, tap Send to deliver' : 'Appointment booked (add a phone number to auto-message the client)');
-    onClose();
-  }
-
+function PickClient({ onPick, onClose, filesOnly, title }: { onPick: (w: Who) => void; onClose: () => void; filesOnly?: boolean; title?: string }) {
+  const { cases, leads } = useAppData();
+  const [q, setQ] = useState('');
+  const r = useMemo(() => bookable(cases, leads, q), [cases, leads, q]);
   return (
     <>
-      <ModalTitle>Book appointment</ModalTitle>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Client name"><input value={clientName} onChange={e => setClientName(e.target.value)} /></Field>
-        <Field label="Phone / WhatsApp"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="03XX XXXXXXX" /></Field>
+      <ModalTitle>{title || 'Who is the appointment for?'}</ModalTitle>
+      <Field label="Search by name or phone"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Start typing…" autoFocus data-testid="appt-pick-search" /></Field>
+      <div className="text-[12px] text-[var(--muted)] mb-1">Client files</div>
+      <div className="card p-0 mb-3" style={{ maxHeight: 220, overflow: 'auto' }}>
+        {r.files.map(c => (
+          <button key={c.id} type="button" className="w-full text-left px-3 py-2 hover:bg-[var(--accent-soft)] flex justify-between gap-3" style={{ background: 'none', border: 'none', borderBottom: '1px solid var(--line)', cursor: 'pointer' }} onClick={() => onPick({ kind: 'case', c })} data-testid="appt-pick-file">
+            <span><b>{c.name}</b> <span className="text-[12px] text-[var(--muted)]">· {c.destination}</span></span><span className="font-mono-ui text-xs text-[var(--muted)]">{c.phone}</span>
+          </button>
+        ))}
+        {!r.files.length && <div className="p-3 text-[13px] text-[var(--muted)]">No client file found.</div>}
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Time"><input type="time" value={time} disabled={anytime} onChange={e => setTime(e.target.value)} /></Field>
-      </div>
-      <label className="flex items-center gap-2 text-[13px] text-[var(--muted)] -mt-1 mb-3">
-        <input type="checkbox" className="!w-auto" checked={anytime} onChange={e => setAnytime(e.target.checked)} /> No fixed time — any time works
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Type">
-          <select value={type} onChange={e => setType(e.target.value)}>
-            {['Free consultation', 'Document collection', 'Visa centre appointment', 'Embassy appointment', 'Interview prep', 'Refusal case review'].map(t => <option key={t}>{t}</option>)}
-          </select>
-        </Field>
-        <Field label="Visa centre / portal"><input value={portal} onChange={e => setPortal(e.target.value)} placeholder="e.g. BLS Spain, VFS Global" /></Field>
-      </div>
-      <Field label="Consultant"><select value={consultant} onChange={e => setConsultant(e.target.value)}>{assignable.map(t => <option key={t.id} value={t.id}>{t.name} — {t.role}</option>)}</select></Field>
-      <div className="text-[11.5px] text-[var(--faint)] -mt-1 mb-1">If a phone number is entered, a WhatsApp confirmation opens automatically once booked — you just tap Send.</div>
-      <ModalFoot>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Book</button>
-      </ModalFoot>
+      {!filesOnly && (
+        <>
+          <div className="text-[12px] text-[var(--muted)] mb-1">Leads (free consultation)</div>
+          <div className="card p-0 mb-2" style={{ maxHeight: 160, overflow: 'auto' }}>
+            {r.leads.map(l => (
+              <button key={l.id} type="button" className="w-full text-left px-3 py-2 hover:bg-[var(--accent-soft)] flex justify-between gap-3" style={{ background: 'none', border: 'none', borderBottom: '1px solid var(--line)', cursor: 'pointer' }} onClick={() => onPick({ kind: 'lead', l })} data-testid="appt-pick-lead">
+                <span><b>{l.name}</b> <span className="text-[12px] text-[var(--muted)]">· {l.destination}</span></span><span className="font-mono-ui text-xs text-[var(--muted)]">{l.phone}</span>
+              </button>
+            ))}
+            {!r.leads.length && <div className="p-3 text-[13px] text-[var(--muted)]">No open lead found.</div>}
+          </div>
+        </>
+      )}
+      <ModalFoot><button className="btn" onClick={onClose}>Cancel</button></ModalFoot>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Case, Transaction, Lead, PayRun, Loan, PersonalExpense, Appointment } from './types';
-import { computeMonth, caseCharge, closedOn, shiftMonth, monthEnd } from './finance';
+import { computeMonth, caseCharge, closedOn, shiftMonth, monthEnd, isFinancing } from './finance';
 import { forecast, type Forecast } from './paymentPlan';
 import { caseCost } from './caseBook';
 
@@ -48,7 +48,7 @@ const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
 export function statementFor(month: string, d: Pick<ProfitInput, 'transactions' | 'cases' | 'payRuns'>, todayIso: string): Statement {
   const f = computeMonth(month, d.transactions, d.cases, d.payRuns, todayIso);
-  const expenses = d.transactions.filter(t => t.type === 'Expense' && t.date.slice(0, 7) === month);
+  const expenses = d.transactions.filter(t => t.type === 'Expense' && t.date.slice(0, 7) === month && !isFinancing(t));
   const by = (g: ExpenseGroup) => expenses.filter(t => groupOfExpense(t.category) === g);
   const cat = (name: string) => sum(expenses.filter(t => t.category === name).map(t => t.amount));
   const passThrough = sum(by('passThrough').map(t => t.amount));

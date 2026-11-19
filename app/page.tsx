@@ -11,15 +11,13 @@ import { LeadSources } from '@/components/modules/LeadSources';
 import { AdsManager } from '@/components/modules/AdsManager';
 import { Cases } from '@/components/modules/Cases';
 import { Appointments } from '@/components/modules/Appointments';
-import { SlotDesk } from '@/components/modules/SlotDesk';
 import { Pricing } from '@/components/modules/Pricing';
 import { HR } from '@/components/modules/HR';
 import { PerfWatch } from '@/components/modules/PerfWatch';
 import { Attendance } from '@/components/modules/Attendance';
 import { MoneyHome } from '@/components/modules/MoneyHome';
-import { FinanceFrame, BooksAndBanks, FINANCE_TABS } from '@/components/modules/FinanceFrame';
-import { ProfitGrowth } from '@/components/modules/ProfitGrowth';
-import { MonthlyClosing } from '@/components/modules/MonthlyClosing';
+import { FinanceFrame, BooksAndBanks, MonthlyReport, FINANCE_TABS } from '@/components/modules/FinanceFrame';
+import { FinanceActions } from '@/components/modules/FinanceActions';
 import { Payouts } from '@/components/modules/Payouts';
 import { SalesCoach } from '@/components/modules/SalesCoach';
 import { Payroll } from '@/components/modules/Payroll';
@@ -29,6 +27,8 @@ import { Appraisal } from '@/components/modules/Appraisal';
 import { Announcements } from '@/components/modules/Announcements';
 import { ClientDocuments, StaffLetters } from '@/components/modules/Documents';
 import { Testimonials } from '@/components/modules/Testimonials';
+import { BrandReviews } from '@/components/modules/BrandReviews';
+import { VisaFollowUps } from '@/components/modules/VisaFollowUps';
 import { ReferralAgents } from '@/components/modules/ReferralAgents';
 import { GroupTours } from '@/components/modules/GroupTours';
 import { MyPortal } from '@/components/modules/MyPortal';
@@ -64,15 +64,6 @@ function PortalApp() {
   const isAdminEmployee = !!myTeamRecord?.isAdmin;
 
   if (session.type === 'employee' && !isAdminEmployee) {
-    // "Slot Desk only": My Portal and Slot Desk, nothing else
-    if (myTeamRecord?.slotDesk) {
-      const opTab = tab === 'slotdesk' ? 'slotdesk' : 'myportal';
-      return (
-        <Shell currentTab={opTab} onTabChange={t => setTab(t === 'slotdesk' ? 'slotdesk' : 'myportal')}>
-          {opTab === 'slotdesk' ? <SlotDesk /> : <MyPortal />}
-        </Shell>
-      );
-    }
     return (
       <Shell currentTab="myportal" onTabChange={() => {}}>
         <MyPortal />
@@ -107,19 +98,17 @@ function PortalApp() {
       {tab === 'adsmanager' && <AdsManager />}
       {tab === 'cases' && <Cases prefillFromLead={prefillLead} clearPrefill={() => setPrefillLead(null)} />}
       {tab === 'appointments' && <Appointments />}
-      {tab === 'slotdesk' && <SlotDesk />}
       {tab === 'pricing' && <Pricing />}
       {tab === 'hr' && <HR />}
       {tab === 'perfwatch' && <PerfWatch />}
       {tab === 'attendance' && <Attendance />}
       {FINANCE_TABS.includes(tab) && (
         <FinanceFrame tab={tab} go={setTab}>
-          {tab === 'money' && <MoneyHome go={setTab} />}
+          {tab === 'money' && <><div className="mb-4"><FinanceActions go={setTab} /></div><MoneyHome go={setTab} /></>}
           {tab === 'billing' && <BillingCenter />}
           {tab === 'payouts' && <Payouts />}
-          {tab === 'profit' && <ProfitGrowth />}
-          {tab === 'closing' && <MonthlyClosing />}
-          {(tab === 'accounts' || tab === 'reports') && <BooksAndBanks start={tab === 'reports' ? 'banks' : 'entries'} />}
+          {(tab === 'profit' || tab === 'closing') && <MonthlyReport view={tab} go={setTab} />}
+          {(tab === 'accounts' || tab === 'reports') && <BooksAndBanks start={tab === 'reports' ? 'banks' : 'daybook'} go={setTab} />}
         </FinanceFrame>
       )}
       {tab === 'payroll' && <Payroll />}
@@ -129,6 +118,8 @@ function PortalApp() {
       {tab === 'clientdocs' && <ClientDocuments />}
       {tab === 'letters' && <StaffLetters />}
       {tab === 'testimonials' && <Testimonials />}
+      {tab === 'brand' && <BrandReviews />}
+      {tab === 'visafollowups' && <VisaFollowUps />}
       {tab === 'referralagents' && <ReferralAgents />}
       {tab === 'grouptours' && <GroupTours />}
       {tab === 'qc' && <QualityControl />}

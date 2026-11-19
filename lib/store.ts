@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { AsyncLocalStorage } from 'async_hooks';
 import type { Collections, CollectionName } from './types';
 
 // On Render, the persistent disk is mounted at exactly /data — that's the
@@ -11,10 +12,41 @@ import type { Collections, CollectionName } from './types';
 const DATA_DIR = fs.existsSync('/data') ? '/data' : path.join(process.cwd(), 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
+// ---------------------------------------------------------------------------
+// Projects. The firm runs more than one project (Visit Visa Consultancy, Education Consultancy), and each one has
+// its OWN set of lists — leads, client files, staff, money, everything — so nothing is ever mixed up.
+//   • Visit Visa Consultancy keeps using the original folder, exactly where its data already is.
+//   • every other project gets its own folder:  <data>/projects/<id>/
+// Which project a request works in is decided by the signed-in session (see lib/projectScope.ts) and carried through
+// the whole request with AsyncLocalStorage, so two people working in different projects at the same moment can never
+// read or write each other's files. Outside a request (a scheduled job) the project is Visit Visa Consultancy.
+// ---------------------------------------------------------------------------
+export const PROJECT_IDS = ['visit', 'education'] as const;
+export const DEFAULT_PROJECT = 'visit';
+export function isProjectId(x: unknown): x is string { return typeof x === 'string' && (PROJECT_IDS as readonly string[]).includes(x); }
+
+const projectContext = new AsyncLocalStorage<string>();
+/** Runs `fn` so that every read and write inside it (even after an await) uses this project's data. */
+export function runInProject<T>(project: string, fn: () => T): T {
+  return projectContext.run(isProjectId(project) ? project : DEFAULT_PROJECT, fn);
+}
+export function currentProject(): string { return projectContext.getStore() || DEFAULT_PROJECT; }
+
+// Files that belong to the whole firm, not to one project: the Head Manager's PIN (one PIN opens every project).
+const FIRM_WIDE = ['ceopin'];
+
+function dirFor(project: string): string {
+  if (project === DEFAULT_PROJECT) return DATA_DIR;
+  const d = path.join(DATA_DIR, 'projects', project);
+  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+function dataDir(name?: string): string { return name && FIRM_WIDE.includes(name) ? DATA_DIR : dirFor(currentProject()); }
+
 const writeQueues: Record<string, Promise<void>> = {};
 
 function filePath(collection: string) {
-  return path.join(DATA_DIR, `${collection}.json`);
+  return path.join(dataDir(collection), `${collection}.json`);
 }
 
 export function readCollection<K extends CollectionName>(collection: K): Collections[K] {
@@ -29,14 +61,14 @@ export function readCollection<K extends CollectionName>(collection: K): Collect
 }
 
 export function writeCollection<K extends CollectionName>(collection: K, records: Collections[K]): Promise<void> {
-  const prev = writeQueues[collection] || Promise.resolve();
+  const fp = filePath(collection);   // resolved now, while we are still inside this request's project
+  const prev = writeQueues[fp] || Promise.resolve();
   const next = prev.then(() => {
-    const fp = filePath(collection);
     const tmp = `${fp}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(records, null, 2));
     fs.renameSync(tmp, fp);
   });
-  writeQueues[collection] = next.catch(() => {});
+  writeQueues[fp] = next.catch(() => {});
   return next;
 }
 
@@ -71,7 +103,7 @@ export function updateCollectionSync<K extends CollectionName>(collection: K, fn
 // ---------------------------------------------------------------------------
 type Rec = { id: string; _u?: number; [k: string]: unknown };
 
-function tombFile() { return path.join(DATA_DIR, '_tombstones.json'); }
+function tombFile() { return path.join(dirFor(currentProject()), '_tombstones.json'); }
 function readTombstones(): Record<string, Record<string, number>> {
   try { return JSON.parse(fs.readFileSync(tombFile(), 'utf8') || '{}'); } catch { return {}; }
 }
@@ -145,11 +177,12 @@ export function readRaw(key: string, fallback: string): string {
 }
 
 export function writeRaw(key: string, value: string): Promise<void> {
-  const prev = writeQueues[key] || Promise.resolve();
+  const fp = filePath(key);
+  const prev = writeQueues[fp] || Promise.resolve();
   const next = prev.then(() => {
-    fs.writeFileSync(filePath(key), JSON.stringify(value));
+    fs.writeFileSync(fp, JSON.stringify(value));
   });
-  writeQueues[key] = next.catch(() => {});
+  writeQueues[fp] = next.catch(() => {});
   return next;
 }
 

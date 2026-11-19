@@ -99,6 +99,8 @@ write('slotalerts', []);
 write('slotnotices', []);
 write('slotaudit', []);
 write('slotconfig', []);
+write('transfers', []);
+write('dayclosings', []);
 write('messages', []);
 write('attendance', []);
 write('adjustments', []);

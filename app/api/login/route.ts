@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readRaw, readCollection, writeCollection } from '@/lib/store';
+import { readRaw, readCollection, writeCollection, runInProject, PROJECT_IDS, DEFAULT_PROJECT, isProjectId } from '@/lib/store';
 import { createSessionToken, SESSION_COOKIE } from '@/lib/session';
 import { today } from '@/lib/constants';
 import { isLockedOut, recordFailedAttempt, clearAttempts } from '@/lib/lockout';
@@ -27,6 +27,8 @@ async function recordLoginAttendance(staffId: string) {
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const { mode, staffId, pin } = body || {};
+  // Only the Head Manager chooses a project (before entering the PIN); a team member always opens the project their team belongs to.
+  const chosenProject: string = isProjectId(body?.project) ? body.project : DEFAULT_PROJECT;
 
   if (mode === 'ceo') {
     const lockKey = 'ceo';
@@ -40,8 +42,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Incorrect PIN' }, { status: 401 });
     }
     clearAttempts(lockKey);
-    const token = createSessionToken({ type: 'ceo' });
-    const res = NextResponse.json({ ok: true, session: { type: 'ceo' } });
+    const token = createSessionToken({ type: 'ceo', project: chosenProject });
+    const res = NextResponse.json({ ok: true, session: { type: 'ceo', project: chosenProject } });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true, sameSite: 'lax', path: '/',
       secure: process.env.NODE_ENV === 'production',
@@ -56,8 +58,13 @@ export async function POST(req: NextRequest) {
     if (lockedMinutes) {
       return NextResponse.json({ error: `Too many wrong PINs. Try again in ${lockedMinutes} minute(s).` }, { status: 429 });
     }
-    const team = readCollection('team') as TeamMember[];
-    const member = team.find(t => t.id === staffId);
+    // A team member belongs to one project (their team's); find which, so they sign in to that project's data only.
+    let member: TeamMember | undefined;
+    let project: string = DEFAULT_PROJECT;
+    for (const p of PROJECT_IDS) {
+      const found = runInProject(p, () => (readCollection('team') as TeamMember[]).find(t => t.id === staffId));
+      if (found) { member = found; project = p; break; }
+    }
     if (!member || pin !== member.pin) {
       recordFailedAttempt(lockKey);
       return NextResponse.json({ error: 'Incorrect PIN' }, { status: 401 });
@@ -66,9 +73,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'This account is no longer active' }, { status: 401 });
     }
     clearAttempts(lockKey);
-    await recordLoginAttendance(member.id);
-    const token = createSessionToken({ type: 'employee', staffId: member.id });
-    const res = NextResponse.json({ ok: true, session: { type: 'employee', staffId: member.id } });
+    await runInProject(project, () => recordLoginAttendance(member!.id));
+    const token = createSessionToken({ type: 'employee', staffId: member.id, project });
+    const res = NextResponse.json({ ok: true, session: { type: 'employee', staffId: member.id, project } });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true, sameSite: 'lax', path: '/',
       secure: process.env.NODE_ENV === 'production',

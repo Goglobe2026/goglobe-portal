@@ -3,7 +3,7 @@
 // they never collide with the leaf tab ids they contain — "cases" the
 // module and "grp-cases" the group hub are two different screens.
 
-export type NavTile = { id: string; label: string; blurb: string };
+export type NavTile = { id: string; label: string; blurb: string; also?: string[] };   // `also`: other screen ids that live under this menu item
 export type NavGroup =
   | { id: string; label: string; standalone: true; blurb: string }
   | { id: string; label: string; standalone?: false; tiles: NavTile[]; blurb: string };
@@ -20,6 +20,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'campaigns', label: 'Campaigns', blurb: 'Ad performance, cost per lead and per conversion' },
       { id: 'adsmanager', label: 'Ads Manager', blurb: 'Live from Meta: campaign status, spend, leads — against clients and payments' },
       { id: 'testimonials', label: 'Success Stories', blurb: 'Approved cases and client testimonials' },
+      { id: 'brand', label: 'Brand & Reviews', blurb: 'Visas approved, reviews on Google and Facebook, clients who send clients — and your monthly brand goals' },
     ],
   },
   {
@@ -27,7 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
     tiles: [
       { id: 'cases', label: 'Cases', blurb: 'Active and closed visa applications' },
       { id: 'appointments', label: 'Appointments', blurb: 'Embassy dates, consultations, document collection' },
-      { id: 'slotdesk', label: 'Slot Desk', blurb: 'Who is waiting for a date, when new dates open, who is on duty — and what middlemen cost' },
+      { id: 'visafollowups', label: 'Visa Follow-ups', blurb: 'Passports at the embassy — day count, when to ask for the status, and who is taking too long' },
       { id: 'referralagents', label: 'Referral Agents', blurb: 'External partners and their commissions' },
       { id: 'complaints', label: 'Complaints & Feedback', blurb: 'Client complaints, resolution tracking and ratings' },
       { id: 'clientdocs', label: 'Client Documents', blurb: 'Originals received, held, submitted and returned' },
@@ -48,14 +49,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'grp-finance', label: 'Finance', blurb: 'Where the money stands: what came in, what is still owed, what goes out, and what we keep',
+    id: 'grp-finance', label: 'Finance', blurb: 'Write the day’s money, see what is owed, what goes out, and what we keep — all in plain words',
     tiles: [
-      { id: 'money', label: 'Overview', blurb: 'Money in, money out, what we keep and what clients still owe — in plain words' },
+      { id: 'money', label: 'Finance Home', blurb: 'Start here — press what you want to do; the month in plain words' },
+      { id: 'accounts', label: 'Daily Book', also: ['reports'], blurb: 'Write each day’s money in and out — accounts, loans, cash count' },
       { id: 'billing', label: 'Who Owes Us', blurb: 'Clients with a balance, who is late, and one-tap WhatsApp reminders' },
       { id: 'payouts', label: 'Money Going Out', blurb: 'Embassy fees, salaries and commissions still to pay — month by month and day by day' },
-      { id: 'profit', label: 'Profit & Growth', blurb: 'What we kept this month, and whether the business is growing' },
-      { id: 'closing', label: 'Month-End', blurb: 'Lock the month and carry the balance forward' },
-      { id: 'accounts', label: 'Books & Banks', blurb: 'Every entry, bank accounts, loans, journal vouchers and targets' },
+      { id: 'profit', label: 'Monthly Report', also: ['closing'], blurb: 'What we kept this month, growth — and closing the month' },
     ],
   },
   {
@@ -87,7 +87,7 @@ export function sidebarSections(): SidebarSection[] {
 export function findGroupForTab(tabId: string): NavGroup | null {
   for (const g of NAV_GROUPS) {
     if (g.id === tabId) return g;
-    if (!g.standalone && g.tiles.some(t => t.id === tabId)) return g;
+    if (!g.standalone && g.tiles.some(t => t.id === tabId || t.also?.includes(tabId))) return g;
   }
   return null;
 }

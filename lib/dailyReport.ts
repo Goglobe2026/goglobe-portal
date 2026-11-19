@@ -1,9 +1,10 @@
 import type { Lead, Case, Transaction, Campaign, TeamMember, AttendanceRecord, Appointment, EmployeeRequest, QcCheck, PayRun, MonthlyClosing, StaffTarget } from './types';
-import { caseCharge, casePaid, closerOf, closedOn, isFamilyCase, applicantsOf, isWorkingDay, CLIENT_PAYMENT_CATEGORIES, shiftMonth, monthLabel, payrollDueDate, closingDueDate, daysBetween } from './finance';
+import { caseCharge, casePaid, closerOf, closedOn, isFamilyCase, applicantsOf, isWorkingDay, isFinancing, isPersonalDraw, CLIENT_PAYMENT_CATEGORIES, shiftMonth, monthLabel, payrollDueDate, closingDueDate, daysBetween } from './finance';
 import { spendInMonth, usdInMonth, budgetForMonth, campaignStatus } from './campaigns';
 import { latestQc } from './qc';
 import { computePerf, perfReportLines, type PerfConfig } from './perfWatch';
 import { caseDue } from './paymentPlan';
+import { onTheJourney } from './visaFollowUp';
 
 export interface ReportData {
   leads: Lead[]; cases: Case[]; transactions: Transaction[]; campaigns: Campaign[]; team: TeamMember[];
@@ -75,18 +76,30 @@ export function buildDailyReport(date: string, d: ReportData): DailyReport {
   caseLines.push(`Closed this month: ${closedMonth.length}`);
   if (inReview.length) caseLines.push(`Waiting for manager review: ${inReview.length}${qcFailed || qcNone ? ` (quality check failed ${qcFailed}, not done ${qcNone})` : ''}`);
   caseLines.push(`Appointments: ${apptsToday.length} today, ${apptsTomorrow.length} tomorrow`);
+  // Visas waiting at the embassy / visa centre — only when there are some, so a firm not using the day counter sees nothing new.
+  const journey = onTheJourney(d.cases, date);
+  if (journey.length) {
+    const due = journey.filter(x => x.f.checkDue).length, late = journey.filter(x => x.f.late).length;
+    caseLines.push(`Visas waiting at the embassy: ${journey.length}${due ? ` · ${due} to follow up today` : ''}${late ? ` · ${late} taking longer than expected` : ''}`);
+    if (due) urgentNotes.push(`${plural(due, 'visa')} to follow up: ${list(journey.filter(x => x.f.checkDue).map(x => `${x.c.name} (day ${x.f.day})`), 3)}`);
+  }
+  const approvedToday = d.cases.filter(c => c.status === 'Approved' && c.decisionDate === date);
+  if (approvedToday.length) caseLines.push(`Visas approved today 🎉: ${list(approvedToday.map(c => c.name), 4)} — ask for a review`);
   if (apptsToday.some(a => a.status === 'Missed')) urgentNotes.push(`${plural(apptsToday.filter(a => a.status === 'Missed').length, 'appointment')} missed today`);
   if (qcFailed) urgentNotes.push(`${plural(qcFailed, 'file')} failed the quality check`);
 
   // ---------------- Money ----------------
   const inDay = d.transactions.filter(t => t.date === date);
   const collected = inDay.filter(t => t.type === 'Income' && isClientPay(t));
-  const otherIncome = inDay.filter(t => t.type === 'Income' && !isClientPay(t));
-  const spent = inDay.filter(t => t.type === 'Expense');
+  const otherIncome = inDay.filter(t => t.type === 'Income' && !isClientPay(t) && !isFinancing(t));
+  const spent = inDay.filter(t => t.type === 'Expense' && !isFinancing(t));
+  const loanIn = inDay.filter(t => t.type === 'Income' && isFinancing(t));        // loan money and capital: in the bank, not income
+  const loanOut = inDay.filter(t => t.type === 'Expense' && isFinancing(t) && !isPersonalDraw(t));
+  const personalOut = inDay.filter(isPersonalDraw);                                    // taken for personal use: out of the account, not a business cost
   const sum = (a: Transaction[]) => a.reduce((s, t) => s + t.amount, 0);
   const monthTx = d.transactions.filter(t => t.date.slice(0, 7) === month && t.date <= date);
-  const monthIn = sum(monthTx.filter(t => t.type === 'Income'));
-  const monthOut = sum(monthTx.filter(t => t.type === 'Expense'));
+  const monthIn = sum(monthTx.filter(t => t.type === 'Income' && !isFinancing(t)));
+  const monthOut = sum(monthTx.filter(t => t.type === 'Expense' && !isFinancing(t)));
   const spentByCat = new Map<string, number>();
   spent.forEach(t => spentByCat.set(t.category, (spentByCat.get(t.category) || 0) + t.amount));
   const owing = d.cases
@@ -103,6 +116,8 @@ export function buildDailyReport(date: string, d: ReportData): DailyReport {
   if (otherIncome.length) moneyLines.push(`Other income today: ${pkr(sum(otherIncome))}`);
   moneyLines.push(`Spent today: ${pkr(sum(spent))}${spentByCat.size ? ` (${[...spentByCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${c} ${pkr(v)}`).join(', ')})` : ''}`);
   moneyLines.push(`Net today: ${pkr(sum(collected) + sum(otherIncome) - sum(spent))}`);
+  if (loanIn.length || loanOut.length) moneyLines.push(`Loans & capital today (not income or cost): in ${pkr(sum(loanIn))}, out ${pkr(sum(loanOut))}`);
+  if (personalOut.length) moneyLines.push(`Personal withdrawals today (not a business cost): ${pkr(sum(personalOut))}`);
   moneyLines.push(`This month so far: in ${pkr(monthIn)}, out ${pkr(monthOut)}`);
   moneyLines.push(`Still to collect: ${pkr(owingTotal)} from ${plural(owing.length, 'case')}${overdueOwing.length ? ` (${overdueOwing.length} past the promised date)` : ''}`);
   if (dueWeek.length) moneyLines.push(`Due in the next 7 days: ${pkr(dueWeekTotal)} from ${plural(dueWeek.length, 'case')}`);

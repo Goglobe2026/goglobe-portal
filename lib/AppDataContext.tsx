@@ -3,7 +3,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef, Re
 import type {
   Lead, Case, Appointment, TeamMember, Transaction, Campaign, AttendanceRecord,
   RateCardEntry, Adjustment, BankAccount, JournalVoucher, EmployeeRequest,
-  ActivityItem, Testimonial, ReferralAgent, GroupTour, TourMember, CountryNote, Loan, PersonalExpense, ClientFeedback, MarketingMaterial, FollowUpTemplate, Invoice, MonthlyClosing, PayrollCategory, PayRun, StaffAdvance, Complaint, StaffTarget, Appraisal, Announcement, DocRecord, Letter, QcCheck, TeamMessage, LeadSource, SlotRequest, SlotRelease, SlotAttempt, SlotAlert, SlotNotice, SlotAudit, SlotConfig, Session, CollectionName,
+  ActivityItem, Testimonial, ReferralAgent, GroupTour, TourMember, CountryNote, Loan, PersonalExpense, ClientFeedback, MarketingMaterial, FollowUpTemplate, Invoice, MonthlyClosing, PayrollCategory, PayRun, Transfer, DayClosing, StaffAdvance, Complaint, StaffTarget, Appraisal, Announcement, DocRecord, Letter, QcCheck, TeamMessage, LeadSource, SlotRequest, SlotRelease, SlotAttempt, SlotAlert, SlotNotice, SlotAudit, SlotConfig, Session, CollectionName,
 } from './types';
 
 type Updater<T> = T | ((prev: T) => T);
@@ -134,9 +134,13 @@ interface AppDataContextValue {
   slotNotices: SlotNotice[]; setSlotNotices: (u: Updater<SlotNotice[]>) => void;
   slotAudit: SlotAudit[]; setSlotAudit: (u: Updater<SlotAudit[]>) => void;
   slotConfig: SlotConfig[]; setSlotConfig: (u: Updater<SlotConfig[]>) => void;
+  transfers: Transfer[]; setTransfers: (u: Updater<Transfer[]>) => void;
+  dayClosings: DayClosing[]; setDayClosings: (u: Updater<DayClosing[]>) => void;
   ceoPin: string; setCeoPin: (u: Updater<string>) => void;
   playbook: string; setPlaybook: (u: Updater<string>) => void;
   sheetSyncUrl: string; setSheetSyncUrl: (u: Updater<string>) => void;
+  // Brand & Reviews settings (review links, monthly targets), saved as one piece of text — see lib/brand.ts
+  brandSettings: string; setBrandSettings: (u: Updater<string>) => void;
   revenueGoal: string; setRevenueGoal: (u: Updater<string>) => void;
 
   logActivity: (t: string) => void;
@@ -150,7 +154,7 @@ const COLLECTION_KEYS: CollectionName[] = [
   'leads', 'cases', 'appointments', 'team', 'transactions', 'campaigns',
   'attendance', 'ratecard', 'adjustments', 'bankaccounts', 'journalvouchers',
   'requests', 'activity', 'testimonials', 'referralagents', 'grouptours', 'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials', 'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances',
-  'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig',
+  'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
 ];
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
@@ -202,9 +206,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const slotNotices = useSynced<SlotNotice[]>('slotnotices', []);
   const slotAudit = useSynced<SlotAudit[]>('slotaudit', []);
   const slotConfig = useSynced<SlotConfig[]>('slotconfig', []);
+  const transfers = useSynced<Transfer[]>('transfers', []);
+  const dayClosings = useSynced<DayClosing[]>('dayclosings', []);
   const ceoPin = useSynced<string>('ceopin', '9999');
   const playbook = useSynced<string>('playbook', '');
   const sheetSyncUrl = useSynced<string>('sheetsyncurl', '');
+  const brandSettings = useSynced<string>('brandsettings', '');
   const revenueGoal = useSynced<string>('revenuegoal', '10000000');
 
   // Every list the browser keeps a copy of, by the name the server uses.
@@ -218,6 +225,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     docregister: docRegister, letters, qcchecks: qcChecks, messages, leadsources: leadSources,
     slotwaiting: slotWaiting, slotreleases: slotReleases, slotlog: slotLog,
     slotalerts: slotAlerts, slotnotices: slotNotices, slotaudit: slotAudit, slotconfig: slotConfig,
+    transfers, dayclosings: dayClosings,
   };
   const listsRef = useRef(lists);
   listsRef.current = lists;
@@ -292,7 +300,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         } catch { /* not fatal */ }
 
         const results = await Promise.all(
-          [...COLLECTION_KEYS, 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl'].map(k =>
+          [...COLLECTION_KEYS, 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings'].map(k =>
             fetch(`/api/data/${k}`).then(async r => {
               // A 403 means this account correctly isn't allowed to see this
               // particular collection (e.g. a regular employee and bank
@@ -308,7 +316,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             })
           )
         );
-        const [l, c, a, tm, tx, cp, att, rc, adj, bk, jv, req, act, tst, ra, gt, tmem, cn, ln, pe, cf, mm, fut, inv, mcl, pcat, prun, sadv, cpl, stg, apr, ann, dreg, ltr, qcc, msg, lsr, swt, srl, slg, sal, sno, sau, scf, pin, goal, pb, ssu] = results;
+        const [l, c, a, tm, tx, cp, att, rc, adj, bk, jv, req, act, tst, ra, gt, tmem, cn, ln, pe, cf, mm, fut, inv, mcl, pcat, prun, sadv, cpl, stg, apr, ann, dreg, ltr, qcc, msg, lsr, swt, srl, slg, sal, sno, sau, scf, trf, dcl, pin, goal, pb, ssu, brs] = results;
         leads.setLocal(l || []); cases.setLocal(c || []); appointments.setLocal(a || []); team.setLocal(tm || []);
         transactions.setLocal(tx || []); campaigns.setLocal(cp || []); attendance.setLocal(att || []); rateCard.setLocal(rc || []);
         adjustments.setLocal(adj || []); bankAccounts.setLocal(bk || []); journalVouchers.setLocal(jv || []);
@@ -323,9 +331,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         qcChecks.setLocal(qcc || []); messages.setLocal(msg || []); leadSources.setLocal(lsr || []);
         slotWaiting.setLocal(swt || []); slotReleases.setLocal(srl || []); slotLog.setLocal(slg || []);
         slotAlerts.setLocal(sal || []); slotNotices.setLocal(sno || []); slotAudit.setLocal(sau || []); slotConfig.setLocal(scf || []);
+        transfers.setLocal(trf || []); dayClosings.setLocal(dcl || []);
         ceoPin.setLocal(typeof pin === 'string' ? pin : '9999');
         playbook.setLocal(typeof pb === 'string' ? pb : '');
         sheetSyncUrl.setLocal(typeof ssu === 'string' ? ssu : '');
+        brandSettings.setLocal(typeof brs === 'string' ? brs : '');
         revenueGoal.setLocal(typeof goal === 'string' ? goal : '10000000');
       } catch (e) {
         setConnectionError((e as Error).message);
@@ -383,9 +393,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     slotNotices: slotNotices.value, setSlotNotices: slotNotices.setAndSave,
     slotAudit: slotAudit.value, setSlotAudit: slotAudit.setAndSave,
     slotConfig: slotConfig.value, setSlotConfig: slotConfig.setAndSave,
+    transfers: transfers.value, setTransfers: transfers.setAndSave,
+    dayClosings: dayClosings.value, setDayClosings: dayClosings.setAndSave,
     ceoPin: ceoPin.value, setCeoPin: ceoPin.setAndSave,
     playbook: playbook.value, setPlaybook: playbook.setAndSave,
     sheetSyncUrl: sheetSyncUrl.value, setSheetSyncUrl: sheetSyncUrl.setAndSave,
+    brandSettings: brandSettings.value, setBrandSettings: brandSettings.setAndSave,
     revenueGoal: revenueGoal.value, setRevenueGoal: revenueGoal.setAndSave,
     logActivity, refresh,
   };

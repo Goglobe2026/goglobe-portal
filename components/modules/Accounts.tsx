@@ -1,17 +1,20 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
-import { money, fmtDate, genId, today } from '@/lib/constants';
+import { money, fmtDate, today } from '@/lib/constants';
 import { monthLabel, shiftMonth } from '@/lib/finance';
 import { exportToCsv } from '@/lib/csv';
-import { Modal, ModalTitle, ModalFoot, Field } from '@/components/ui/Primitives';
+import { Modal } from '@/components/ui/Primitives';
 import { Panel, StatCard } from '@/components/ui/Kit';
 import { useToast } from '@/components/ui/Toast';
+import { accountLabel, trackedAccounts } from '@/lib/dailybook';
+import { EntryModal } from './DailyBookForms';
 
 // Every money entry, one line each. The totals, balances owed and profit live on the
 // Finance overview — this page is only the list of entries.
 export function Accounts() {
-  const { transactions, setTransactions } = useAppData();
+  const { transactions, setTransactions, bankAccounts } = useAppData();
+  const tracked = useMemo(() => trackedAccounts(bankAccounts), [bankAccounts]);
   const [showExpense, setShowExpense] = useState(false);
   const [month, setMonth] = useState<string>('all');
   const [kind, setKind] = useState<'all' | 'Income' | 'Expense'>('all');
@@ -61,63 +64,29 @@ export function Accounts() {
         </div>
         <div className="overflow-auto">
           <table>
-            <thead><tr><th>Date</th><th></th><th>Category</th><th>Who</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th><th></th></tr></thead>
+            <thead><tr><th>Date</th>{tracked.length > 0 && <th>Voucher</th>}<th></th><th>Category</th>{tracked.length > 0 && <th>Account</th>}<th>Who</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th><th></th></tr></thead>
             <tbody>
               {rows.map(t => (
                 <tr key={t.id}>
                   <td className="font-mono-ui text-xs whitespace-nowrap">{fmtDate(t.date)}</td>
+                  {tracked.length > 0 && <td className="font-mono-ui text-xs">{t.voucher || '—'}</td>}
                   <td><span className="stamp" style={t.type === 'Income' ? { color: '#0B6E4F', background: '#E4F5EC', borderColor: '#BFE5D2' } : { color: '#B5433A', background: '#FCEBE8', borderColor: '#F4CFCA' }}><span className="stamp-dot" />{t.type === 'Income' ? 'Money in' : 'Money out'}</span></td>
-                  <td>{t.category}</td><td>{t.party}</td><td className="text-[var(--muted)]">{t.note}</td>
+                  <td>{t.category}</td>
+                  {tracked.length > 0 && <td className="text-[12.5px]">{(() => { const a = tracked.find(x => x.id === t.account); return a ? accountLabel(a) : <span className="text-[var(--muted)]">{accountLabel(tracked.find(x => x.kind === 'cash') || tracked[0])} (default)</span>; })()}</td>}
+                  <td>{t.party}</td><td className="text-[var(--muted)]">{t.note}</td>
                   <td className="font-mono-ui text-xs font-bold" style={{ textAlign: 'right', color: t.type === 'Income' ? 'hsl(152 62% 30%)' : 'hsl(352 62% 42%)' }}>{t.type === 'Income' ? '+' : '−'}{money(t.amount)}</td>
                   <td><button className="btn btn-sm btn-ghost btn-danger" onClick={() => deleteTx(t.id)}>Delete</button></td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} className="text-center text-[var(--muted)] py-8">No entries match.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={9} className="text-center text-[var(--muted)] py-8">No entries match.</td></tr>}
             </tbody>
           </table>
         </div>
       </Panel>
 
       <Modal open={showExpense} onClose={() => setShowExpense(false)}>
-        <ExpenseForm onClose={() => setShowExpense(false)} />
+        {showExpense && <EntryModal kind="out" onClose={() => setShowExpense(false)} />}
       </Modal>
     </div>
-  );
-}
-
-function ExpenseForm({ onClose }: { onClose: () => void }) {
-  const { setTransactions } = useAppData();
-  const toast = useToast();
-  const [date, setDate] = useState(today()); const [amount, setAmount] = useState(0);
-  const [category, setCategory] = useState('Office rent'); const [party, setParty] = useState(''); const [note, setNote] = useState('');
-
-  function save() {
-    if (amount <= 0) { toast('Enter an amount'); return; }
-    setTransactions(prev => [...prev, { id: genId('tx'), date, type: 'Expense', category, party, amount, note }]);
-    toast('Expense added');
-    onClose();
-  }
-
-  return (
-    <>
-      <ModalTitle>Add expense</ModalTitle>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount (PKR)"><input type="number" value={amount} onChange={e => setAmount(Number(e.target.value))} /></Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Category">
-          <select value={category} onChange={e => setCategory(e.target.value)}>
-            {['Office rent', 'Marketing', 'Embassy fees', 'Salary', 'Commission', 'Bonus', 'Utilities', 'Other'].map(c => <option key={c}>{c}</option>)}
-          </select>
-        </Field>
-        <Field label="Paid to"><input value={party} onChange={e => setParty(e.target.value)} /></Field>
-      </div>
-      <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
-      <ModalFoot>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Save expense</button>
-      </ModalFoot>
-    </>
   );
 }

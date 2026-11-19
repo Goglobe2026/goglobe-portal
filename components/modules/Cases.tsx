@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo, useEffect, Fragment } from 'react';
 import { printSheet } from '@/lib/printSheet';
 import type { CSSProperties } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
@@ -7,7 +7,9 @@ import { money, DESTINATIONS, visaTypesFor, CASE_STAGES, CASE_STATUSES, CASE_TYP
 import { exportToCsv } from '@/lib/csv';
 import { Modal, ModalTitle, ModalFoot, Field, SectionHead, EmptyState, Stamp } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
+import { accountLabel, nextVoucher, routedAccountFor, routing, STAGE_LABEL, stageForNew, trackedAccounts } from '@/lib/dailybook';
 import type { Case, DocItem, Lead, Invoice, FamilyMember, CaseBonus, CaseOutlay } from '@/lib/types';
+import { VisaJourney } from './VisaJourney';
 import { closerOf, closedOn, applicantsOf, isFamilyCase, monthLabel } from '@/lib/finance';
 import { FamilyEditor, ClosingEditor, BonusEditor, blankMember } from './CaseParts';
 import { LOGO_FULL } from '@/lib/logo';
@@ -20,6 +22,7 @@ import { sortLatest, monthFolders, monthOf, parseQueryNo, referrerOf, referrerOp
 import { presetPlan, PRESET_LABEL, type PresetKind } from '@/lib/paymentPlan';
 import { travellersForCase, toursOfCase } from '@/lib/tourLink';
 import { rankStaff, fitFor, deskOf, workloadOf } from '@/lib/specialty';
+import { FileAppointments } from './AppointmentBook';
 
 export function overallCharge(c: Case) { return Math.max(0, c.fee + c.apptFee + c.consultFee - c.discount); }
 export function grossCharge(c: Case) { return c.fee + c.apptFee + c.consultFee; }
@@ -60,6 +63,8 @@ export function Cases({ prefillFromLead, clearPrefill }: { prefillFromLead: Lead
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [limit, setLimit] = useState(150);
   const toast = useToast();
+  // another screen (Appointments) can ask for one client file to be opened
+  useEffect(() => { try { const id = sessionStorage.getItem('open-case'); if (id) { sessionStorage.removeItem('open-case'); setOpenId(id); } } catch { /* ignore */ } }, []);
 
   const consultantName = (id: string) => team.find(t => t.id === id)?.name || 'Unassigned';
   function normalizeSearchPhone(p: string) { return (p || '').replace(/[^0-9]/g, '').replace(/^92/, '0'); }
@@ -639,6 +644,12 @@ function CaseFile({ caseId, onClose, onPay }: { caseId: string; onClose: () => v
   function patchCase(patch: Partial<Case>) {
     setCases(prev => prev.map(x => x.id === c.id ? { ...x, ...patch } : x));
   }
+  // The embassy has decided (from the Visa journey panel): the file moves to Decision at once, and the day is kept.
+  function decide(result: 'Approved' | 'Refused') {
+    setStatus(result); setCaseStage('Decision');
+    patchCase({ status: result, caseStage: 'Decision', decisionDate: today() });
+    logActivity(`${c.name} — visa ${result.toLowerCase()}`);
+  }
   function payReferralCommission() {
     const agent = referralAgents.find(a => a.id === referralAgentId);
     if (!agent || commissionDue <= 0) return;
@@ -714,6 +725,7 @@ function CaseFile({ caseId, onClose, onPay }: { caseId: string; onClose: () => v
       familyMembers: cleanMembers.length ? cleanMembers : undefined,
       closedBy, closedDate: closedBy ? closedDate : '',
       caseBonuses: cleanBonuses.length ? cleanBonuses : undefined,
+      decisionDate: status === 'Approved' || status === 'Refused' ? (c.decisionDate || today()) : c.decisionDate,
     });
     if (posting.posted) toast(`${posting.posted} payout${posting.posted === 1 ? '' : 's'} added to Expenses`);
     if (discount !== oldDiscount) logActivity(`${name} — discount set to ${money(discount)}${discountReason ? ' (' + discountReason + ')' : ''}`);
@@ -776,6 +788,8 @@ function CaseFile({ caseId, onClose, onPay }: { caseId: string; onClose: () => v
         onChange={p => { if (p.closedBy !== undefined) { setClosedBy(p.closedBy); if (p.closedBy && !closedDate) setClosedDate(c.createdAt); } if (p.closedDate !== undefined) setClosedDate(p.closedDate); }} />
       <BonusEditor bonuses={bonuses} staff={closerStaff} defaultMonth={(closedDate || today()).slice(0, 7)} onChange={setBonuses} />
       <div className="mb-3" />
+
+      <FileAppointments c={c} />
 
       <SectionHead title="Charges & payments" count={`Overall: ${money(overallPaid(c))} / ${money(overallCharge(c))}`} />
       <div className="grid grid-cols-3 gap-3 mb-3.5">
@@ -862,6 +876,8 @@ function CaseFile({ caseId, onClose, onPay }: { caseId: string; onClose: () => v
         </>
       )}
 
+      <VisaJourney c={c} onDecision={decide} />
+
       <SectionHead title="Group tour" count={myTours.length ? `on ${myTours.map(t => t.name).join(', ')}` : 'not on a tour'} />
       <div data-testid="case-tour-box" className="mb-4">
         {myTours.length > 0 && (
@@ -933,7 +949,10 @@ function MiniCharge({ label, paid, total }: { label: string; paid: number; total
 }
 
 function PaymentForm({ caseId, onClose }: { caseId: string; onClose: () => void }) {
-  const { cases, setCases, transactions, setTransactions, logActivity } = useAppData();
+  const { cases, setCases, transactions, setTransactions, logActivity, bankAccounts } = useAppData();
+  // Only the Head Manager's side can see the accounts; for everyone else the money simply goes to the default account.
+  const accounts = trackedAccounts(bankAccounts);
+  const [pickedAccount, setAccount] = useState('');    // '' = follow "Where client money goes" (or the default account)
   const toast = useToast();
   const c = cases.find(x => x.id === caseId)!;
   const caseBal = c.fee - c.paid; const apptBal = c.apptFee - c.apptPaid; const consultBal = c.consultFee - c.consultPaid;
@@ -944,6 +963,11 @@ function PaymentForm({ caseId, onClose }: { caseId: string; onClose: () => void 
   const [target, setTarget] = useState(options[0]?.value || 'case');
   const [amount, setAmount] = useState(0); const [note, setNote] = useState('');
   const [payDate, setPayDate] = useState(today());
+  // The first visa-fee payment is the advance, later ones are the balance — and "Where client money goes" says where each lands.
+  const stage = stageForNew(transactions, c.id, target === 'appt' ? 'Appointment fee' : target === 'consult' ? 'Consultation fee' : 'Case payment', payDate || today());
+  const rule = routing(bankAccounts);
+  const ruled = !!(rule && (payDate || today()) >= rule.from && rule[stage]);
+  const account = pickedAccount || routedAccountFor(bankAccounts, stage, payDate || today())?.id || '';
 
   function save() {
     if (amount <= 0) { toast('Enter an amount'); return; }
@@ -959,6 +983,7 @@ function PaymentForm({ caseId, onClose }: { caseId: string; onClose: () => void 
       id: genId('tx'), date: payDate, type: 'Income',
       category: target === 'appt' ? 'Appointment fee' : target === 'consult' ? 'Consultation fee' : 'Case payment',
       party: c.name, amount, note, caseId: c.id,
+      ...(accounts.length && account ? { account, voucher: nextVoucher('RV', prev.map(t => t.voucher)) } : {}),
     }]);
     logActivity(`Payment received — ${c.name}, ${money(amount)} (${labels[target]})`);
     toast('Payment recorded');
@@ -980,6 +1005,14 @@ function PaymentForm({ caseId, onClose }: { caseId: string; onClose: () => void 
         <Field label="Date received"><input type="date" value={payDate} max={today()} onChange={e => setPayDate(e.target.value)} /></Field>
       </div>
       <div className="text-[11.5px] text-[var(--faint)] -mt-1 mb-3">The payment counts in the month of this date — choose the real date when entering an older payment.</div>
+      {accounts.length > 0 && (
+        <Field label="Received into (account)">
+          <select value={account} onChange={e => setAccount(e.target.value)} data-testid="pay-account">
+            {accounts.map(a => <option key={a.id} value={a.id}>{accountLabel(a)}</option>)}
+          </select>
+          {ruled && !pickedAccount && <div className="text-[11.5px] mt-1" style={{ color: 'var(--green, #0B6E4F)' }} data-testid="pay-hint">{STAGE_LABEL[stage]} payment — your rule sends it to {accountLabel(rule![stage]!)}. Change the account if this one is different.</div>}
+        </Field>
+      )}
       <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Second instalment" /></Field>
       <ModalFoot>
         <button className="btn" onClick={onClose}>Cancel</button>

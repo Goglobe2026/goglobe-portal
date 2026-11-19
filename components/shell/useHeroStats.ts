@@ -2,13 +2,14 @@
 import { useAppData } from '@/lib/AppDataContext';
 import { money, today } from '@/lib/constants';
 import { caseCharge, casePaid } from '@/lib/finance';
-import { upcomingOfficial } from '@/lib/slotalerts';
+import { onTheJourney } from '@/lib/visaFollowUp';
+import { reviewState } from '@/lib/brand';
 
 export interface HeroStat { label: string; value: string }
 
 // The two or three live numbers shown in the banner of a screen.
 export function useHeroStats(tab: string): HeroStat[] {
-  const { leads, cases, appointments, team, requests, complaints, groupTours, tourMembers, referralAgents, testimonials, announcements, qcChecks, leadSources, slotWaiting, slotAlerts } = useAppData();
+  const { leads, cases, appointments, team, requests, complaints, groupTours, tourMembers, referralAgents, testimonials, announcements, qcChecks, leadSources } = useAppData();
   const todayStr = today();
   const open = (l: { stage: string }) => !['Converted', 'Lost'].includes(l.stage);
   const dueLeads = leads.filter(l => l.nextFollowUp && l.nextFollowUp <= todayStr && open(l)).length;
@@ -35,13 +36,6 @@ export function useHeroStats(tab: string): HeroStat[] {
         { label: 'Coming up', value: String(appointments.filter(a => a.date >= todayStr && a.status === 'Scheduled').length) },
         { label: 'Today', value: String(appointments.filter(a => a.date === todayStr).length) },
       ];
-    case 'slotdesk':
-      return [
-        { label: 'Waiting for a date', value: String(slotWaiting.filter(s => s.status === 'Waiting').length) },
-        { label: 'Urgent', value: String(slotWaiting.filter(s => s.status === 'Waiting' && s.priority === 'Urgent').length) },
-        { label: 'Booked this month', value: String(slotWaiting.filter(s => s.status === 'Booked' && (s.bookedAt || '').slice(0, 7) === monthKey).length) },
-        { label: 'Official releases ahead', value: String(upcomingOfficial(slotAlerts, Date.now()).length) },
-      ];
     case 'referralagents':
       return [{ label: 'Partners', value: String(referralAgents.length) }, { label: 'Referred files', value: String(cases.filter(c => c.referralAgentId).length) }];
     case 'complaints':
@@ -55,6 +49,12 @@ export function useHeroStats(tab: string): HeroStat[] {
       ];
     case 'announcements':
       return [{ label: 'Notices', value: String(announcements.length) }];
+    case 'visafollowups': {
+      const on = onTheJourney(cases, todayStr);
+      return [{ label: 'Waiting on a decision', value: String(on.length) }, { label: 'Follow up now', value: String(on.filter(x => x.f.checkDue).length) }, { label: 'Longer than expected', value: String(on.filter(x => x.f.late).length) }];
+    }
+    case 'brand':
+      return [{ label: 'Visas approved', value: String(cases.filter(c => c.status === 'Approved').length) }, { label: 'Reviews to ask for', value: String(cases.filter(c => c.status === 'Approved' && reviewState(c) === 'toAsk').length) }];
     case 'testimonials':
       return [{ label: 'Stories', value: String(testimonials.length) }];
     case 'qc':

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { isAdminRequest } from '@/lib/adminAuth';
 import { readSyncState, setSyncConfig } from '@/lib/sourceSync';
 
@@ -9,14 +10,14 @@ export const dynamic = 'force-dynamic';
 const isAdmin = isAdminRequest;
 const deny = () => NextResponse.json({ error: 'Only the Head Manager or an admin can manage lead sources.' }, { status: 403 });
 
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   if (!isAdmin(req)) return deny();
   const st = readSyncState();
   const next = st.auto && st.lastRunAt ? new Date(Date.parse(st.lastRunAt) + st.everyMinutes * 60000).toISOString() : '';
   return NextResponse.json({ auto: st.auto, everyMinutes: st.everyMinutes, lastRunAt: st.lastRunAt, nextRunAt: next, status: st.status }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function PUT(req: NextRequest) {
+async function _PUT(req: NextRequest) {
   if (!isAdmin(req)) return deny();
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });
@@ -26,3 +27,6 @@ export async function PUT(req: NextRequest) {
   const st = setSyncConfig({ auto: typeof b.auto === 'boolean' ? b.auto : undefined, everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined });
   return NextResponse.json({ ok: true, auto: st.auto, everyMinutes: st.everyMinutes });
 }
+
+export const GET = scoped(_GET);
+export const PUT = scoped(_PUT);

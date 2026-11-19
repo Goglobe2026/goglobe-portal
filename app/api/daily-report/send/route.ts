@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import { runReport } from '@/lib/reportRunner';
 import { readConfig, isReady } from '@/lib/reportConfig';
@@ -6,7 +7,7 @@ import { readConfig, isReady } from '@/lib/reportConfig';
 export const dynamic = 'force-dynamic';
 
 // "Send now": goes to every saved number, for the chosen date.
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const s = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!s || s.type !== 'ceo') return NextResponse.json({ error: 'Only the Head Manager can send the daily report.' }, { status: 403 });
   const b = await req.json().catch(() => ({}));
@@ -16,3 +17,5 @@ export async function POST(req: NextRequest) {
   const out = await runReport({ source: 'manual', date });
   return NextResponse.json(out);
 }
+
+export const POST = scoped(_POST);

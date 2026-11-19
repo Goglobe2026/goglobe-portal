@@ -9,6 +9,11 @@ import { moneyHome } from '@/lib/money';
 import { useMoneyInput } from './useMoney';
 import { useGroupStats } from './groupStats';
 import { openAssistant } from './AssistantDock';
+import { ProjectsStrip } from './ProjectsStrip';
+import { ProjectStart } from './ProjectStart';
+import { projectOfSession } from '@/lib/projects';
+import { followUpsDue } from '@/lib/visaFollowUp';
+import { reviewState } from '@/lib/brand';
 
 function greeting() {
   const h = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Karachi' }));
@@ -16,7 +21,7 @@ function greeting() {
 }
 
 export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
-  const { session, leads, appointments, requests, complaints, team } = useAppData();
+  const { session, leads, cases, appointments, requests, complaints, team } = useAppData();
   const isHead = session?.type === 'ceo';
   // The daily report carries the firm's money and the WhatsApp connection — Head Manager only.
   const groups = NAV_GROUPS.filter(g => g.id !== 'dailyreport' || isHead);
@@ -34,6 +39,10 @@ export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
   const today_: { id: string; icon: string; n: string; text: string; go: string; tone: 'bad' | 'warn' | 'info' }[] = [];
   if (dueLeads) today_.push({ id: 'leads', icon: 'leads', n: String(dueLeads), text: `lead${dueLeads === 1 ? '' : 's'} need a follow-up`, go: 'leads', tone: 'warn' });
   if (apptToday) today_.push({ id: 'appointments', icon: 'appointments', n: String(apptToday), text: `appointment${apptToday === 1 ? '' : 's'} today`, go: 'appointments', tone: 'info' });
+  const visaDue = followUpsDue(cases, todayStr).length;
+  if (visaDue) today_.push({ id: 'visafollowups', icon: 'visafollowups', n: String(visaDue), text: `visa${visaDue === 1 ? '' : 's'} to follow up at the embassy`, go: 'visafollowups', tone: 'warn' });
+  const reviewsToAsk = cases.filter(c => c.status === 'Approved' && reviewState(c) === 'toAsk').length;
+  if (reviewsToAsk) today_.push({ id: 'brand', icon: 'brand', n: String(reviewsToAsk), text: `approved client${reviewsToAsk === 1 ? '' : 's'} to ask for a review`, go: 'brand', tone: 'info' });
   if (mh.lateNow) today_.push({ id: 'billing', icon: 'billing', n: money(mh.lateNow), text: 'is late from clients', go: 'billing', tone: 'bad' });
   if (mh.payoutsOverdue) today_.push({ id: 'payouts', icon: 'payouts', n: money(mh.payoutsOverdue), text: 'should have been paid out', go: 'payouts', tone: 'bad' });
   if (pendingReq) today_.push({ id: 'hr', icon: 'hr', n: String(pendingReq), text: `team request${pendingReq === 1 ? '' : 's'} waiting`, go: 'hr', tone: 'warn' });
@@ -68,6 +77,9 @@ export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
         )}
       </div>
 
+      {isHead && <ProjectsStrip onOpen={onOpen} />}
+      {isHead && <ProjectStart />}
+
       {isHead && today_.length > 0 && (
         <div className="mb-7 rise-2">
           <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[var(--muted)] mb-2.5">Needs you today</div>
@@ -87,7 +99,7 @@ export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
         </div>
       )}
 
-      <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[var(--muted)] mb-2.5">Your modules</div>
+      <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[var(--muted)] mb-2.5">{projectOfSession(session).name} — your modules</div>
       <div className="grid grid-cols-3 gap-5 max-lg:grid-cols-2 max-md:grid-cols-1">
         {groups.map((g, i) => <GroupCard key={g.id} id={g.id} label={g.label} blurb={g.blurb} onOpen={onOpen} delay={i} />)}
       </div>

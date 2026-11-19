@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
 import { money, fmtDate, genId, today } from '@/lib/constants';
 import { overallCharge, overallPaid } from './Cases';
-import { closerOf, closedOn } from '@/lib/finance';
-import { Modal, ModalTitle, ModalFoot, Field, SectionHead, Stamp } from '@/components/ui/Primitives';
+import { closerOf, closedOn, isFinancing } from '@/lib/finance';
+import { accountLabel, balanceEnd, defaultAccount, isTracked, movements, totalFunds, trackedAccounts } from '@/lib/dailybook';
+import { PERSONAL_TYPES, addPersonal, checkPersonal, removePersonal } from '@/lib/personal';
+import { Modal, ModalTitle, ModalFoot, Field, SectionHead } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 
@@ -15,32 +17,31 @@ function startOfWeek() {
   return d.toISOString().slice(0, 10);
 }
 
-export function Reports() {
+export function Reports({ openLoans }: { openLoans?: () => void } = {}) {
   const {
     bankAccounts, setBankAccounts, transactions, cases, leads, team,
     journalVouchers, setJournalVouchers, ceoPin, setCeoPin, revenueGoal, setRevenueGoal,
-    loans, setLoans, personalExpenses, setPersonalExpenses,
+    loans, personalExpenses, setPersonalExpenses, setTransactions, transfers,
   } = useAppData();
   const toast = useToast();
   const [showBank, setShowBank] = useState(false);
   const [showJv, setShowJv] = useState(false);
-  const [showLoan, setShowLoan] = useState(false);
   const [showPersonalExpense, setShowPersonalExpense] = useState(false);
-  const [repayLoanId, setRepayLoanId] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState(ceoPin);
   const [goalInput, setGoalInput] = useState(revenueGoal);
 
-  const totalBank = bankAccounts.reduce((s, b) => s + b.balance, 0);
+  const totalBank = totalFunds(bankAccounts, transactions, transfers, today());
+  const moves = movements(bankAccounts, transactions, transfers);
   const loansGivenOutstanding = loans.filter(l => l.direction === 'Given' && l.status === 'Active').reduce((s, l) => s + Math.max(0, l.principal - l.amountRepaid), 0);
   const loansTakenOutstanding = loans.filter(l => l.direction === 'Taken' && l.status === 'Active').reduce((s, l) => s + Math.max(0, l.principal - l.amountRepaid), 0);
   const netPosition = totalBank + loansGivenOutstanding - loansTakenOutstanding;
   const totalPersonalExpenses = personalExpenses.reduce((s, p) => s + p.amount, 0);
   const thisMonth = today().slice(0, 7);
-  const incomeMonth = transactions.filter(t => t.type === 'Income' && t.date.slice(0, 7) === thisMonth).reduce((s, t) => s + t.amount, 0);
-  const expenseMonth = transactions.filter(t => t.type === 'Expense' && t.date.slice(0, 7) === thisMonth).reduce((s, t) => s + t.amount, 0);
+  const incomeMonth = transactions.filter(t => t.type === 'Income' && !isFinancing(t) && t.date.slice(0, 7) === thisMonth).reduce((s, t) => s + t.amount, 0);
+  const expenseMonth = transactions.filter(t => t.type === 'Expense' && !isFinancing(t) && t.date.slice(0, 7) === thisMonth).reduce((s, t) => s + t.amount, 0);
 
   const expenseByCategory: Record<string, number> = {};
-  transactions.filter(t => t.type === 'Expense').forEach(t => { expenseByCategory[t.category] = (expenseByCategory[t.category] || 0) + t.amount; });
+  transactions.filter(t => t.type === 'Expense' && !isFinancing(t)).forEach(t => { expenseByCategory[t.category] = (expenseByCategory[t.category] || 0) + t.amount; });
   const totalExpense = Object.values(expenseByCategory).reduce((a, b) => a + b, 0) || 1;
 
   const discountedCases = cases.filter(c => c.discount > 0);
@@ -220,11 +221,11 @@ export function Reports() {
         </div>
       </div>
 
-      <SectionHead title="Bank accounts & cash" count="manual balances — not a live bank feed" action={
+      <SectionHead title="Bank accounts & cash" count="accounts in the Daily Book work out their own balance — older ones are typed in" action={
         <button className="btn btn-sm ml-auto" onClick={() => setShowBank(true)}>+ Add account</button>
       } />
       <div className="card mb-3.5" style={{ background: 'var(--gold-50)' }}>
-        <div className="text-[12.5px]" style={{ color: '#6b4e10' }}>These balances are entered by you and adjusted manually. Pulling live balances from an actual bank requires that bank&apos;s Open Banking API and their formal approval.</div>
+        <div className="text-[12.5px]" style={{ color: '#6b4e10' }}>Accounts switched on in the Daily Book show a balance worked out from their entries (change them in Finance → Daily Book → Accounts &amp; statements). Older accounts keep the balance you typed. Pulling live balances from an actual bank requires that bank&apos;s Open Banking API and their formal approval.</div>
       </div>
       <div className="card p-0 overflow-auto">
         <table>
@@ -233,8 +234,12 @@ export function Reports() {
             {bankAccounts.map(b => (
               <tr key={b.id}>
                 <td className="font-medium">{b.bankName}</td><td>{b.accountTitle}</td><td className="font-mono-ui text-xs">{b.accountNumber}</td>
-                <td><input className="font-mono-ui w-32" type="number" value={b.balance} onChange={e => updateBank(b.id, e.target.value)} /></td>
-                <td><button className="btn btn-sm btn-ghost btn-danger" onClick={() => deleteBank(b.id)}>Remove</button></td>
+                <td>{isTracked(b)
+                  ? <span className="font-mono-ui text-xs font-bold" title="Worked out from the Daily Book">{b.code} · {money(balanceEnd(b, today(), moves))}</span>
+                  : <input className="font-mono-ui w-32" type="number" value={b.balance} onChange={e => updateBank(b.id, e.target.value)} />}</td>
+                <td>{isTracked(b)
+                  ? <button className="btn btn-sm btn-ghost" disabled title="Accounts in the Daily Book are kept, so past balances stay right">Remove</button>
+                  : <button className="btn btn-sm btn-ghost btn-danger" onClick={() => deleteBank(b.id)}>Remove</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -260,50 +265,35 @@ export function Reports() {
         </table>
       </div>
 
-      <SectionHead title="Loans" count="money you've lent out, or borrowed — tracked separately from day-to-day cash flow" action={
-        <button className="btn btn-sm ml-auto" onClick={() => setShowLoan(true)}>+ Add loan</button>
-      } />
-      <div className="card p-0 overflow-auto">
-        <table>
-          <thead><tr><th>Direction</th><th>Party</th><th>Principal</th><th>Repaid</th><th>Remaining</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            {loans.map(l => {
-              const remaining = Math.max(0, l.principal - l.amountRepaid);
-              return (
-                <tr key={l.id}>
-                  <td><Stamp text={l.direction} /></td>
-                  <td className="font-medium">{l.party}{l.notes && <div className="text-[11px] text-[var(--muted)]">{l.notes}</div>}</td>
-                  <td className="font-mono-ui text-xs">{money(l.principal)}</td>
-                  <td className="font-mono-ui text-xs">{money(l.amountRepaid)}</td>
-                  <td className="font-mono-ui text-xs" style={{ color: remaining > 0 ? 'var(--gold)' : 'var(--green)' }}>{money(remaining)}</td>
-                  <td>{l.status}</td>
-                  <td>{remaining > 0 && l.status === 'Active' && <button className="btn btn-sm" onClick={() => setRepayLoanId(l.id)}>Record repayment</button>}</td>
-                </tr>
-              );
-            })}
-            {!loans.length && <tr><td colSpan={7} className="text-[var(--muted)] p-3.5">No loans recorded yet.</td></tr>}
-          </tbody>
-        </table>
+      <SectionHead title="Loans" count="money you've lent out, or borrowed — tracked in the Daily Book" />
+      <div className="card p-4 flex items-center gap-3 flex-wrap" data-testid="reports-loans-pointer">
+        <div className="text-[13px] flex-1" style={{ minWidth: 240 }}>
+          {loans.length
+            ? <>Lent out and still to recover: <b>{money(loansGivenOutstanding)}</b> · borrowed and still to pay back: <b>{money(loansTakenOutstanding)}</b>.</>
+            : <>No loans recorded yet.</>}
+          {' '}Payments, due dates and the account each payment went into are now kept in <b>Daily Book → Loans</b>.
+        </div>
+        {openLoans && <button className="btn btn-primary btn-sm" onClick={openLoans} data-testid="reports-open-loans">Open Loans →</button>}
       </div>
 
       <SectionHead title="Personal expenses" count={`${money(totalPersonalExpenses)} total — kept separate from business costs`} action={
         <button className="btn btn-sm ml-auto" onClick={() => setShowPersonalExpense(true)}>+ Add personal expense</button>
       } />
       <div className="card mb-3.5" style={{ background: 'var(--gold-50)' }}>
-        <div className="text-[12.5px]" style={{ color: '#6b4e10' }}>Money drawn out for personal use, kept separate here so it never gets mixed into real business expenses or distorts your profit numbers.</div>
+        <div className="text-[12.5px]" style={{ color: '#6b4e10' }}>Money drawn out for personal use, kept separate here so it never gets mixed into real business expenses or distorts your profit numbers. When you choose the account, it also comes out of that account in the Daily Book, so every balance and monthly opening / closing stays right.</div>
       </div>
       <div className="card p-0 overflow-auto">
         <table>
           <thead><tr><th>Date</th><th>Person</th><th>Category</th><th>Amount</th><th>Note</th><th></th></tr></thead>
           <tbody>
             {[...personalExpenses].sort((a, b) => b.date.localeCompare(a.date)).map(p => (
-              <tr key={p.id}>
+              <tr key={p.id} data-testid="personal-row">
                 <td className="font-mono-ui text-xs">{fmtDate(p.date)}</td>
                 <td className="font-medium">{p.person}</td>
                 <td>{p.category}</td>
                 <td className="font-mono-ui text-xs">{money(p.amount)}</td>
-                <td className="text-[var(--muted)]">{p.note}</td>
-                <td><button className="btn btn-sm btn-ghost btn-danger" onClick={() => setPersonalExpenses(prev => prev.filter(x => x.id !== p.id))}>Delete</button></td>
+                <td className="text-[var(--muted)]">{p.note}{p.account && bankAccounts.find(a => a.id === p.account) ? <div className="text-[11.5px]" data-testid="personal-account">taken from {bankAccounts.find(a => a.id === p.account)!.bankName}</div> : null}</td>
+                <td><button className="btn btn-sm btn-ghost btn-danger" onClick={() => { const next = removePersonal({ personalExpenses, transactions, transfers }, p.id); setPersonalExpenses(() => next.personalExpenses); setTransactions(() => next.transactions); toast(p.txId ? 'Removed — the account balance is back where it was' : 'Removed'); }} data-testid="personal-delete">Delete</button></td>
               </tr>
             ))}
             {!personalExpenses.length && <tr><td colSpan={6} className="text-[var(--muted)] p-3.5">No personal expenses recorded yet.</td></tr>}
@@ -330,8 +320,6 @@ export function Reports() {
 
       <Modal open={showBank} onClose={() => setShowBank(false)}><BankForm onClose={() => setShowBank(false)} /></Modal>
       <Modal open={showJv} onClose={() => setShowJv(false)}><JvForm onClose={() => setShowJv(false)} /></Modal>
-      <Modal open={showLoan} onClose={() => setShowLoan(false)}><LoanForm onClose={() => setShowLoan(false)} /></Modal>
-      <Modal open={!!repayLoanId} onClose={() => setRepayLoanId(null)}>{repayLoanId && <RepayLoanForm loanId={repayLoanId} onClose={() => setRepayLoanId(null)} />}</Modal>
       <Modal open={showPersonalExpense} onClose={() => setShowPersonalExpense(false)}><PersonalExpenseForm onClose={() => setShowPersonalExpense(false)} /></Modal>
     </div>
   );
@@ -407,92 +395,25 @@ function JvForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LoanForm({ onClose }: { onClose: () => void }) {
-  const { setLoans } = useAppData();
-  const toast = useToast();
-  const [direction, setDirection] = useState<'Given' | 'Taken'>('Given');
-  const [party, setParty] = useState(''); const [principal, setPrincipal] = useState(0);
-  const [interestPercent, setInterestPercent] = useState(0); const [startDate, setStartDate] = useState(today());
-  const [notes, setNotes] = useState('');
-
-  function save() {
-    if (!party.trim() || principal <= 0) { toast('Enter who and how much'); return; }
-    setLoans(prev => [...prev, {
-      id: genId('ln'), direction, party, principal, interestPercent, startDate,
-      amountRepaid: 0, status: 'Active', notes,
-    }]);
-    toast('Loan recorded');
-    onClose();
-  }
-
-  return (
-    <>
-      <ModalTitle>Add loan</ModalTitle>
-      <Field label="Direction">
-        <select value={direction} onChange={e => setDirection(e.target.value as 'Given' | 'Taken')}>
-          <option value="Given">Given — we lent this out, someone owes us</option>
-          <option value="Taken">Taken — we borrowed this, we owe it back</option>
-        </select>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={direction === 'Given' ? 'Borrower' : 'Lender'}><input value={party} onChange={e => setParty(e.target.value)} /></Field>
-        <Field label="Principal amount (PKR)"><input type="number" value={principal} onChange={e => setPrincipal(Number(e.target.value))} /></Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Interest (%, optional)"><input type="number" value={interestPercent} onChange={e => setInterestPercent(Number(e.target.value))} /></Field>
-        <Field label="Start date"><input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></Field>
-      </div>
-      <Field label="Notes"><input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional" /></Field>
-      <ModalFoot>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Save loan</button>
-      </ModalFoot>
-    </>
-  );
-}
-
-function RepayLoanForm({ loanId, onClose }: { loanId: string; onClose: () => void }) {
-  const { loans, setLoans } = useAppData();
-  const toast = useToast();
-  const loan = loans.find(l => l.id === loanId)!;
-  const remaining = Math.max(0, loan.principal - loan.amountRepaid);
-  const [amount, setAmount] = useState(0);
-
-  function save() {
-    if (amount <= 0) { toast('Enter an amount'); return; }
-    setLoans(prev => prev.map(l => {
-      if (l.id !== loanId) return l;
-      const newRepaid = l.amountRepaid + amount;
-      return { ...l, amountRepaid: newRepaid, status: newRepaid >= l.principal ? 'Paid Off' : 'Active' };
-    }));
-    toast('Repayment recorded');
-    onClose();
-  }
-
-  return (
-    <>
-      <ModalTitle>Record repayment — {loan.party}</ModalTitle>
-      <div className="text-[12.5px] text-[var(--muted)] mb-3">Remaining balance: <b>{money(remaining)}</b></div>
-      <Field label="Amount (PKR)"><input type="number" value={amount} onChange={e => setAmount(Number(e.target.value))} /></Field>
-      <ModalFoot>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Save repayment</button>
-      </ModalFoot>
-    </>
-  );
-}
-
 function PersonalExpenseForm({ onClose }: { onClose: () => void }) {
-  const { setPersonalExpenses } = useAppData();
+  const { personalExpenses, setPersonalExpenses, transactions, setTransactions, transfers, bankAccounts } = useAppData();
   const toast = useToast();
-  const [date, setDate] = useState(today()); const [person, setPerson] = useState('');
-  const [amount, setAmount] = useState(0); const [category, setCategory] = useState('Personal draw');
+  const todayStr = today();
+  const tracked = trackedAccounts(bankAccounts);
+  const [date, setDate] = useState(todayStr); const [person, setPerson] = useState('');
+  const [amount, setAmount] = useState(0); const [category, setCategory] = useState(PERSONAL_TYPES[0]);
   const [note, setNote] = useState('');
+  const [account, setAccount] = useState(defaultAccount(bankAccounts)?.id || '');
+  // what the account will hold afterwards — shown so a wrong amount is noticed before saving
+  const acc = tracked.find(a => a.id === account);
+  const after = acc && amount > 0 ? Math.round((balanceEnd(acc, date || todayStr, movements(bankAccounts, transactions, transfers)) - amount) * 100) / 100 : null;
 
   function save() {
-    if (!person.trim() || amount <= 0) { toast('Enter who and how much'); return; }
-    setPersonalExpenses(prev => [...prev, { id: genId('pe'), date, person, amount, category, note }]);
-    toast('Personal expense recorded');
+    const err = checkPersonal({ date, person, amount, account }, bankAccounts, todayStr);
+    if (err) { toast(err); return; }
+    const next = addPersonal({ personalExpenses, transactions, transfers }, { date, person, amount, category, note, account });
+    setPersonalExpenses(() => next.personalExpenses); setTransactions(() => next.transactions);
+    toast(account ? 'Personal expense recorded — the account balance is updated' : 'Personal expense recorded');
     onClose();
   }
 
@@ -500,21 +421,29 @@ function PersonalExpenseForm({ onClose }: { onClose: () => void }) {
     <>
       <ModalTitle>Add personal expense</ModalTitle>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount (PKR)"><input type="number" value={amount} onChange={e => setAmount(Number(e.target.value))} /></Field>
+        <Field label="Date"><input type="date" value={date} max={todayStr} onChange={e => setDate(e.target.value)} data-testid="pe-date" /></Field>
+        <Field label="Amount (PKR)"><input type="number" value={amount || ''} onChange={e => setAmount(Number(e.target.value))} data-testid="pe-amount" /></Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Person"><input value={person} onChange={e => setPerson(e.target.value)} placeholder="Who took this out" /></Field>
+        <Field label="Person"><input value={person} onChange={e => setPerson(e.target.value)} placeholder="Who took this out" data-testid="pe-person" /></Field>
         <Field label="Category">
-          <select value={category} onChange={e => setCategory(e.target.value)}>
-            {['Personal draw', 'Family expense', 'Personal travel', 'Other'].map(c => <option key={c}>{c}</option>)}
+          <select value={category} onChange={e => setCategory(e.target.value)} data-testid="pe-category">
+            {PERSONAL_TYPES.map(c => <option key={c}>{c}</option>)}
           </select>
         </Field>
       </div>
-      <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Optional" /></Field>
+      {tracked.length > 0 && (
+        <Field label="Taken from (company account)">
+          <select value={account} onChange={e => setAccount(e.target.value)} data-testid="pe-account">
+            {tracked.map(a => <option key={a.id} value={a.id}>{accountLabel(a)}</option>)}
+          </select>
+          {after !== null && <div className="text-[12.5px] mt-1" style={{ color: after < 0 ? '#B5433A' : 'var(--muted)' }} data-testid="pe-after">After this, <b>{acc!.bankName}</b> will hold <b>{money(after)}</b>{after < 0 ? ' — below zero. Check the amount, or move money in first.' : '.'} It is written in the Daily Book on this date and is not a business cost.</div>}
+        </Field>
+      )}
+      <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Optional" data-testid="pe-note" /></Field>
       <ModalFoot>
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Save expense</button>
+        <button className="btn btn-primary" onClick={save} data-testid="pe-save">Save expense</button>
       </ModalFoot>
     </>
   );

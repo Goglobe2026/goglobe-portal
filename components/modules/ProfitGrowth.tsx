@@ -26,6 +26,7 @@ const hint: CSSProperties = { fontSize: 13.5, color: MUTED, margin: '0 0 10px', 
 const pct = (n: number | null) => (n === null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n))}%`);
 
 type Fmt = 'money' | 'count' | 'ratio';
+const CORE_GROWTH = ['leads', 'files', 'collected', 'adspend', 'net', 'owed'];
 interface GRow { key: string; label: string; pick: (s: MonthStats) => number | null; fmt: Fmt; higherIsBetter: boolean; note?: string }
 const GROWTH_ROWS: GRow[] = [
   { key: 'leads', label: 'New leads', pick: s => s.leads, fmt: 'count', higherIsBetter: true },
@@ -68,6 +69,9 @@ export function ProfitGrowth() {
   const todayStr = today();
   const currentMonth = todayStr.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
+  const [moreGrowth, setMoreGrowth] = useState(false);
+  const [showTable, setShowTable] = useState(false);
+  const [showMethod, setShowMethod] = useState(false);
 
   const input: ProfitInput = useMemo(
     () => ({ transactions, cases, leads, payRuns, loans, personalExpenses, appointments }),
@@ -88,6 +92,7 @@ export function ProfitGrowth() {
 
   return (
     <div style={{ fontFamily: ARIAL }}>
+      <style>{'@media print{.pg-extra{display:table-row !important}.pg-extra-block{display:table !important}.pg-method-body{display:block !important}}'}</style>
       <div className="no-print flex items-center justify-between flex-wrap gap-3 mb-4">
         <div className="flex items-center gap-2">
           <button className="btn" style={{ fontSize: 15, padding: '9px 14px' }} data-testid="pg-earlier" onClick={() => setMonth(shiftMonth(month, -1))}>‹ Earlier</button>
@@ -205,7 +210,7 @@ export function ProfitGrowth() {
               const dp = changePct(cur, p); const dy = changePct(cur, y);
               const colour = (d: number | null) => (d === null || Math.abs(d) < 0.5 ? MUTED : (d > 0) === r.higherIsBetter ? GREEN : RED);
               return (
-                <tr key={r.key} data-testid={`growth-${r.key}`}>
+                <tr key={r.key} data-testid={`growth-${r.key}`} className={CORE_GROWTH.includes(r.key) ? '' : 'pg-extra'} style={CORE_GROWTH.includes(r.key) || moreGrowth ? undefined : { display: 'none' }}>
                   <td style={td}>{r.label}{r.note && <div style={{ fontSize: 12, color: MUTED }}>{r.note}</div>}</td>
                   <td style={{ ...td, ...right, fontWeight: 700 }}>{show(cur, r.fmt)}</td>
                   <td style={{ ...td, ...right }}>{cmp.prev ? show(p, r.fmt) : '—'}</td>
@@ -217,6 +222,7 @@ export function ProfitGrowth() {
             })}
           </tbody>
         </table>
+        <button type="button" className="btn btn-sm no-print" style={{ marginTop: 8 }} data-testid="growth-more" onClick={() => setMoreGrowth(v => !v)}>{moreGrowth ? '▾ Show fewer measures' : '▸ Show all measures (average file, cost per lead, …)'}</button>
         {!cmp.prev && <div style={{ ...hint, marginTop: 8 }}>There is no record for the month before, so there is nothing to compare with yet.</div>}
 
         <div style={{ ...hint, fontWeight: 700, color: NAVY, margin: '18px 0 6px' }}>Last six months</div>
@@ -232,7 +238,8 @@ export function ProfitGrowth() {
             </LineChart>
           </ResponsiveContainer>
         </div>
-        <table className="avoid-break" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #cfd8dc', marginTop: 10 }} data-testid="trend-table">
+        <button type="button" className="btn btn-sm no-print" style={{ marginTop: 8 }} data-testid="trend-more" onClick={() => setShowTable(v => !v)}>{showTable ? '▾ Hide the month-by-month table' : '▸ Show the month-by-month table'}</button>
+        <table className="avoid-break pg-extra-block" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #cfd8dc', marginTop: 10, ...(showTable ? {} : { display: 'none' }) }} data-testid="trend-table">
           <thead><tr><th style={th}>Month</th><th style={{ ...th, ...right }}>Money in</th><th style={{ ...th, ...right }}>Money out</th><th style={{ ...th, ...right }}>Net profit</th><th style={{ ...th, ...right }}>Clients owed at month-end</th></tr></thead>
           <tbody>
             {tr.map(p => (
@@ -269,8 +276,8 @@ export function ProfitGrowth() {
         </div>
 
         {/* ---- Method ---- */}
-        <h2 style={h2}>How these numbers are worked out</h2>
-        <div data-testid="pg-method" style={{ fontSize: 13.5, color: '#2b3340', lineHeight: 1.6 }}>
+        <h2 style={h2}><button type="button" data-testid="pg-method-toggle" onClick={() => setShowMethod(v => !v)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit', textAlign: 'left' }}>{showMethod ? '▾' : '▸'} How are these numbers worked out?</button></h2>
+        <div data-testid="pg-method" className="pg-method-body" style={{ fontSize: 13.5, color: '#2b3340', lineHeight: 1.6, ...(showMethod ? {} : { display: 'none' }) }}>
           <p style={{ margin: '0 0 8px' }}><b>Half now, half later.</b> A client who pays half today and half at the appointment is counted twice, each time in the month the money actually arrives: the first half in this month&apos;s profit, the second half in the month it is received. Until then the unpaid half sits under &ldquo;Clients still owe&rdquo; and is carried forward month after month. It never inflates a month it was not received in, and it is never lost.</p>
           <p style={{ margin: '0 0 8px' }}><b>Which balance a payment settles.</b> Each new payment settles the oldest unpaid part of that client&apos;s payment plan first (the plan is on the case file). A payment that is bigger than that part carries on into the next one.</p>
           <p style={{ margin: '0 0 8px' }}><b>Net profit</b> is money received minus money paid out in the month. Embassy fees are shown as money out but are only passed through from the client, which is why the &ldquo;actually earned&rdquo; line takes them out. Salaries count when they are paid (the 5th of the next month), so a month&apos;s profit includes the previous month&apos;s payroll.</p>

@@ -1,4 +1,5 @@
 'use client';
+import { accountLabel, defaultAccount, trackedAccounts } from '@/lib/dailybook';
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
@@ -87,11 +88,13 @@ export function Payroll() {
 // PAY RUN
 // ======================================================================
 function PayRunTab() {
-  const { team, setTeam, cases, setCases, transactions, setTransactions, adjustments, attendance, payrollCategories, payRuns, setPayRuns, staffAdvances, setStaffAdvances, logActivity } = useAppData();
+  const { team, setTeam, cases, setCases, transactions, setTransactions, adjustments, attendance, payrollCategories, payRuns, setPayRuns, staffAdvances, setStaffAdvances, bankAccounts, logActivity } = useAppData();
   const toast = useToast();
   const todayStr = today();
   const [month, setMonth] = useState(shiftMonth(todayStr.slice(0, 7), -1));
   const [payDate, setPayDate] = useState(todayStr);
+  const payAccounts = trackedAccounts(bankAccounts);
+  const [payAccount, setPayAccount] = useState('');   // empty = the default account
   const due = payrollDueDate(month);
   const [editId, setEditId] = useState<string | null>(null);
   const [slipId, setSlipId] = useState<string | null>(null);
@@ -197,7 +200,7 @@ function PayRunTab() {
       // Deductions come out of the salary part first, then the other heads.
       for (const k of ['Salary', 'Commission', 'Bonus', 'Appreciation']) { const take = Math.min(by[k], ded); by[k] -= take; ded -= take; }
       Object.entries(by).forEach(([category, amount]) => {
-        if (amount > 0) newTx.push({ id: genId('tx'), date: payDate, type: 'Expense', category, party: l.staffName, amount, note: `Payroll ${monthLabel(run.month)} — ${l.slipNumber}` });
+        if (amount > 0) newTx.push({ id: genId('tx'), date: payDate, type: 'Expense', category, party: l.staffName, amount, note: `Payroll ${monthLabel(run.month)} — ${l.slipNumber}`, ...(payAccounts.length ? { account: payAccount || defaultAccount(bankAccounts)!.id } : {}) });
       });
       const rec = l.items.find(i => i.categoryId === 'cat_advance'); if (rec) recov[l.staffId] = rec.amount;
     });
@@ -252,6 +255,11 @@ function PayRunTab() {
             <button className="btn" style={btn} onClick={() => setBulk(true)}>Print all payslips</button>
             {run.status === 'Approved' && <label className="flex items-center gap-2" style={{ fontSize: 14, fontWeight: 700, color: '#3A4A68' }}>Paid on
               <input type="date" value={payDate} max={todayStr} onChange={e => setPayDate(e.target.value)} style={{ ...inputStyle, width: 160, padding: '8px 10px' }} /></label>}
+            {run.status === 'Approved' && payAccounts.length > 0 && <label className="flex items-center gap-2" style={{ fontSize: 14, fontWeight: 700, color: '#3A4A68' }}>Paid from
+              <select value={payAccount} onChange={e => setPayAccount(e.target.value)} style={{ ...inputStyle, width: 200, padding: '8px 10px' }} data-testid="payroll-account">
+                <option value="">{accountLabel(defaultAccount(bankAccounts)!)} (default)</option>
+                {payAccounts.filter(a => a.id !== defaultAccount(bankAccounts)?.id).map(a => <option key={a.id} value={a.id}>{accountLabel(a)}</option>)}
+              </select></label>}
             {run.status === 'Approved' && <button className="btn btn-primary" style={btn} onClick={() => pay(run.lines.map(l => l.id))}>Pay all staff</button>}
           </>}
         </div>

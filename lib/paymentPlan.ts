@@ -53,9 +53,10 @@ export const SOON_DAYS = 7;
 
 // The date of this client's embassy appointment: the next one still ahead,
 // otherwise the most recent one. Matched by phone number, then by name.
-export function appointmentDateFor(c: Pick<Case, 'phone' | 'name'>, appts: Appointment[], todayIso: string): string {
+export function appointmentDateFor(c: Pick<Case, 'phone' | 'name'> & { id?: string }, appts: Appointment[], todayIso: string): string {
   const key = phoneKey(c.phone);
-  const mine = appts.filter(a => a.date && a.status !== 'Missed' && ((key && phoneKey(a.phone) === key) || (!key && a.clientName.trim().toLowerCase() === c.name.trim().toLowerCase())));
+  // an appointment booked from this client file is theirs for certain; older ones without a file are matched by phone, then by name
+  const mine = appts.filter(a => a.date && a.status !== 'Missed' && a.status !== 'Watching for slot' && (a.caseId ? a.caseId === c.id : ((key && phoneKey(a.phone) === key) || (!key && a.clientName.trim().toLowerCase() === c.name.trim().toLowerCase()))));
   if (!mine.length) return '';
   const ahead = mine.filter(a => a.date >= todayIso).map(a => a.date).sort();
   if (ahead.length) return ahead[0];

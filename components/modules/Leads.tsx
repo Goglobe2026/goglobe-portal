@@ -1319,7 +1319,7 @@ function AgentPerformanceReport({ leads, team }: { leads: Lead[]; team: any[] })
   const stats = agents.map((agent: any) => {
     const agentLeads = leads.filter(l => l.assignedTo === agent.id && l.createdAt >= from && l.createdAt <= to);
     const converted = agentLeads.filter(l => l.stage === 'Converted').length;
-    const taggedMsgs = agentLeads.flatMap(l => l.messages).filter(m => m.direction === 'Out' && m.date >= from && m.date <= to && (m.responded === 'Yes' || m.responded === 'No'));
+    const taggedMsgs = agentLeads.flatMap(l => l.messages || []).filter(m => m.direction === 'Out' && m.date >= from && m.date <= to && (m.responded === 'Yes' || m.responded === 'No'));
     const responded = taggedMsgs.filter(m => m.responded === 'Yes').length;
     const responseRate = taggedMsgs.length ? Math.round((responded / taggedMsgs.length) * 100) : 0;
     return { name: agent.name.split(' ')[0], fullName: agent.name, handled: agentLeads.length, converted, responseRate, taggedCount: taggedMsgs.length };
@@ -1392,7 +1392,7 @@ function ScheduleVisitForm({ leadId, onClose }: { leadId: string; onClose: () =>
   function save() {
     if (!lead) return;
     setAppointments((prev: any[]) => [...prev, {
-      id: genId('ap'), clientName: lead.name, phone: lead.phone, date, time, type: 'Free consultation', portal: '', consultant, status: 'Scheduled',
+      id: genId('ap'), clientName: lead.name, phone: lead.phone, leadId: lead.id, date, time, type: 'Free consultation', portal: '', consultant, status: 'Scheduled',
     }]);
     logActivity(`Visit scheduled for ${lead.name} — ${date}`);
     toast('Visit scheduled');

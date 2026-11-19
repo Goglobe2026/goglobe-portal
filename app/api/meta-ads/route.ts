@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { isAdminRequest } from '@/lib/adminAuth';
 import {
   readMetaConfig, writeMetaConfig, publicMetaConfig, readMetaData, clearMetaData, parseAccountId, looksLikeToken, testConnection, DEFAULT_META, WINDOWS, type MetaWindow,
@@ -9,7 +10,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 const deny = () => NextResponse.json({ error: 'Only the Head Manager or an admin can open Ads Manager.' }, { status: 403 });
 
 // What the screen needs: the connection (token hidden), the account, and the last figures read for a window.
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   if (!isAdminRequest(req)) return deny();
   const w = (new URL(req.url).searchParams.get('window') || 'last_30d') as MetaWindow;
   const cfg = readMetaConfig();
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 }
 
 // Saves the connection. A new account ID or token is tested straight away, so a wrong paste is caught here.
-export async function PUT(req: NextRequest) {
+async function _PUT(req: NextRequest) {
   if (!isAdminRequest(req)) return deny();
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });
@@ -68,3 +69,6 @@ export async function PUT(req: NextRequest) {
   }
   return NextResponse.json({ ok: true, config: publicMetaConfig(readMetaConfig()), test });
 }
+
+export const GET = scoped(_GET);
+export const PUT = scoped(_PUT);

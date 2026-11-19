@@ -100,6 +100,7 @@ export function Payouts() {
   const [view, setView] = useState<'month' | 'day'>('month');
   const [month, setMonth] = useState(todayStr.slice(0, 7));
   const [day, setDay] = useState(todayStr);
+  const [showBiz, setShowBiz] = useState(false);
   const out = useMemo(() => upcomingPayouts({ cases, team, payRuns }, todayStr, 3), [cases, team, payRuns, todayStr]);
   const inn = useMemo(() => expectedCollections(cases, appointments, todayStr, 3), [cases, appointments, todayStr]);
 
@@ -112,25 +113,9 @@ export function Payouts() {
 
   return (
     <div data-testid="payouts-page">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h2 style={{ ...h2, fontSize: 20 }}>Upcoming Payouts</h2>
-          <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>What is leaving the account, what is coming in from clients, and what the business really earned.</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button data-testid="view-month" style={seg(view === 'month')} onClick={() => setView('month')}>Month</button>
-          <button data-testid="view-day" style={seg(view === 'day')} onClick={() => setView('day')}>Day</button>
-          {view === 'month'
-            ? <input data-testid="pick-month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} style={{ width: 160 }} />
-            : <input data-testid="pick-day" type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ width: 160 }} />}
-        </div>
-      </div>
-
-      {view === 'month' ? <MonthBookCard month={month} /> : <DayCard date={day} />}
-
-      <div style={card}>
+      <div style={{ ...card, marginTop: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'baseline' }}>
-          <div style={h2}>Money going out</div>
+          <div style={h2}>What still has to be paid</div>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>Embassy fees, salaries, bonuses and commissions not paid yet{out.estimated > 0 ? ` · ${money(out.estimated)} of it is an estimate` : ''}</div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, margin: '12px 0' }}>
@@ -166,6 +151,27 @@ export function Payouts() {
         <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 8, lineHeight: 1.5 }}>
           “Expected in” is what clients still owe, placed in the month their plan or promised date says. Salaries not yet created in Payroll are shown as estimates (salary + allowance of active staff). Payouts with a date in the past or today are already in Expenses and are not listed.
         </div>
+      </div>
+
+      <div style={card}>
+        <button type="button" data-testid="biz-toggle" onClick={() => setShowBiz(v => !v)} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0 }}>
+          <span>
+            <span style={h2}>{showBiz ? '▾' : '▸'} How much business we did</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)', marginTop: 3 }}>Files closed, sales, our share and what is still pending — for a month or one day</span>
+          </span>
+        </button>
+        {showBiz && (
+          <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+              <button data-testid="view-month" style={seg(view === 'month')} onClick={() => setView('month')}>Month</button>
+              <button data-testid="view-day" style={seg(view === 'day')} onClick={() => setView('day')}>Day</button>
+              {view === 'month'
+                ? <input data-testid="pick-month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} style={{ width: 160 }} />
+                : <input data-testid="pick-day" type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ width: 160 }} />}
+            </div>
+            {view === 'month' ? <MonthBookCard month={month} /> : <DayCard date={day} />}
+          </div>
+        )}
       </div>
     </div>
   );

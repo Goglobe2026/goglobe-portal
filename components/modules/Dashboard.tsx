@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
 import { money, DESTINATIONS, today } from '@/lib/constants';
-import { shiftMonth, monthLabel } from '@/lib/finance';
+import { shiftMonth, monthLabel, isFinancing } from '@/lib/finance';
 import { moneyHome } from '@/lib/money';
 import { useMoneyInput } from '@/components/shell/useMoney';
 import { ModuleHero, StatCard, Panel, Ring, BarList, Sparkline } from '@/components/ui/Kit';
@@ -28,7 +28,7 @@ export function Dashboard() {
   const netPosition = mh.bank + loansGiven - loansTaken;
 
   const yearStart = `${now.getFullYear()}-01-01`;
-  const incomeThisYear = transactions.filter(t => t.type === 'Income' && t.date >= yearStart).reduce((s, t) => s + t.amount, 0);
+  const incomeThisYear = transactions.filter(t => t.type === 'Income' && !isFinancing(t) && t.date >= yearStart).reduce((s, t) => s + t.amount, 0);
   const goal = Number(revenueGoal) || 10000000;
   const goalPct = Math.min(100, Math.round((incomeThisYear / goal) * 100));
   const startOfYear = new Date(now.getFullYear(), 0, 1).getTime();

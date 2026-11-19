@@ -1,4 +1,4 @@
-import { readCollection } from './store';
+import { readCollection, runInProject, PROJECT_IDS } from './store';
 
 function maskName(n: string) {
   const parts = n.trim().split(/\s+/);
@@ -8,7 +8,16 @@ function maskCode(c: string) {
   return c.length <= 4 ? c : c.slice(0, -4).replace(/./g, '*') + c.slice(-4);
 }
 
+// A public link or QR code does not say which project it belongs to, so every project is looked in, one at a time.
 export function getVerificationData(code: string) {
+  for (const p of PROJECT_IDS) {
+    const found = runInProject(p, () => look(code));
+    if (found) return found;
+  }
+  return null;
+}
+
+function look(code: string) {
   const members = readCollection('tourmembers');
   const member = members.find(m => m.referenceCode === code);
   if (!member) return null;

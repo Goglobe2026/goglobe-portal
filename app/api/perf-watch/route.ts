@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import { isAdminRequest } from '@/lib/adminAuth';
 import { readPerfFile, getPerfConfig, setPerfConfig, snapshotPerf } from '@/lib/perfServer';
@@ -12,7 +13,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 // worked out on the screen from the live lists, so they are always current;
 // this only supplies the thresholds and the day-by-day record.
 // The Head Manager / admins get everyone's history; an employee gets only their own.
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   const s = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!s) return NextResponse.json({ error: 'Please log in.' }, { status: 401 });
   const admin = isAdminRequest(req);
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
 }
 
 // Change the thresholds (Head Manager / admin only). { reset: true } goes back to the defaults.
-export async function PUT(req: NextRequest) {
+async function _PUT(req: NextRequest) {
   if (!isAdminRequest(req)) return NextResponse.json({ error: 'Only the Head Manager or an admin can change the watch settings.' }, { status: 403 });
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });
@@ -47,3 +48,6 @@ export async function PUT(req: NextRequest) {
   snapshotPerf(Date.now()); // the new thresholds apply to today's record straight away
   return NextResponse.json({ ok: true, config: saved });
 }
+
+export const GET = scoped(_GET);
+export const PUT = scoped(_PUT);

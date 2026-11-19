@@ -21,11 +21,11 @@ This replaces the earlier single-HTML-file version.
 
 Dashboard, Leads, Campaigns (budgets and ad spend), Cases (full case file with
 color-coded document checklist, discounts, quality check, manager review),
-Appointments (calendar booking view), Pricing by country, HR Department
+Appointments (booked from the client's file, shown in a calendar), Pricing by country, HR Department
 (employee directory, full onboarding form, PIN reset, appreciation/fines,
-leave requests), Attendance, Payroll, Finance (Overview, Who Owes Us, Money
-Going Out, Profit & Growth, Month-End, Books & Banks — every entry, bank accounts,
-journal vouchers), Quality Control, Team Messages, the built-in Assistant, and
+leave requests), Attendance, Payroll, Finance (Finance Home, Daily Book, Who Owes Us,
+Money Going Out, Monthly Report — accounts with numbers, each day's money in and out,
+the cash count, loans and journal vouchers), Quality Control, Team Messages, the built-in Assistant, and
 My Portal (employee self-service).
 
 The sidebar groups every module under small headings (Marketing, Cases &
@@ -234,7 +234,7 @@ Many clients pay half now and the rest at the appointment or file collection.
 
 ## Profit & Growth
 
-*Finance → Profit & Growth* — one page per month (Earlier / Later, print as PDF).
+*Finance → Monthly Report → Profit & growth* — one page per month (Earlier / Later, print as PDF).
 
 * **Net profit** = money actually received in the month minus money actually paid out
   in the month, the same figures as Monthly Closing. Salaries count when paid (the 5th
@@ -299,129 +299,76 @@ Many clients pay half now and the rest at the appointment or file collection.
   by desk** button on Leads gives every unassigned lead to the right desk's least busy
   person. Someone with no desk ticked is an all-rounder.
 
-## Slot Desk (Cases & Clients → Slot Desk) — Head Manager, admins, and staff marked “Slot Desk only”
+## Appointments belong to the client (Cases & Clients → Appointments, and inside every client file)
 
-A planning and early-warning tool for the days when a centre opens new appointment dates, for **Belgium, France,
-Spain, Switzerland and Norway** (other Schengen states stay available on the waiting list). **It never connects to
-any visa website** and does not book anything. People book on the official site themselves (the client with our
-guidance, or our team); nothing is held, bought in bulk or resold. Regular employees cannot see the tab and the
-server refuses to give them its data (403 on every slot collection) — except a staff member the Head Manager has marked
-**Slot Desk only** (see *Running it with one person*).
+Slot Desk was removed — it did not help the daily work. Appointments now work the way the office works:
 
-All times are shown in Pakistan time (UTC+5).
+* **Book from the client's file.** Open the file → *Appointments* → **+ Book an appointment**. The name and phone are taken from the
+  file (nobody types them again). Say what it is for, where (visa centre / portal), and either *the date is booked* or *not yet — waiting
+  for a date*. Optionally open a WhatsApp message to the client (you tap Send).
+* **It appears in Appointments by itself**, in the calendar and in the list (*Booked*, *Waiting for a date*, *Done*, *Missed*), with a
+  **Client file →** button back to the file. Leads get the same through *Schedule visit* (shown as *Lead profile*).
+* **Or book from the Appointments page** with **+ Book for a client** (or by clicking a day): pick the file or lead, then the same form.
+* **Older appointments** that were typed in by hand are matched to a file by phone number, then name. If none matches they show
+  *Not linked to a client file* — press it to link one.
+* A *waiting for a date* appointment is **not** used as a date for part-payments; a booked one is.
+* Old Slot Desk data (`slot*.json`) is not deleted, only unused. The staff flag "Slot Desk only" is no longer shown anywhere.
 
-### The honest position on automatic alerts
+## The visa journey and brand building (Cases & Clients → Visa Follow-ups, Marketing → Brand & Reviews)
 
-No provider offers an approved feed, API or alert service for appointment dates, and BLS / VFS block automatic
-booking tools (liveness check, CAPTCHA, SMS code). A monitor that logs in or reads booking pages would break those
-rules and could get the team's access blocked. So **automatic checking is OFF for all five countries** and every
-country runs in *manual adapter* mode: people report what they see, the engine checks it, files it once, labels
-exactly how sure we are, and gets the right people moving. If a provider ever approves access in writing, it plugs
-into the same engine (`lib/slotproviders.ts` → `ADAPTERS`) without changing the screens.
+What happens after the passport goes to the embassy — and after the visa is approved.
 
-### Running it with one person
+* **The day counter starts by itself.** Mark the client's *Embassy appointment* or *Visa centre appointment* **Completed** (in Appointments, or
+  inside the client's file) and the file gets a "passport submitted" day and moves to **Submitted**. A free consultation, document collection
+  or a missed appointment does not start it. If the passport was handed in some other way, the file's **Visa journey** panel has a
+  "Start the day counter" button with a date.
+* **Follow-up alerts.** While the visa is pending, every **7 days** the file shows as *Follow up now* — in **Visa Follow-ups**, as a red
+  number on that menu item, in *Needs you today* on the home page, and in the consultant's own **My Portal → My visas at the embassy**.
+  Press **Log follow-up**, write what you heard ("called the visa centre — in process"), and the next one is due 7 days later. A file
+  that passes its expected waiting time is also marked *Taking longer than expected*.
+* **Waiting time per country is a rough starting figure** (Canada 30 days, UK 21, Schengen 15, UAE 7 …). It is not official — change
+  *Expected decision in … days* on the file ("Change dates") when the embassy or visa centre tells you something different.
+* **Visa approved / refused.** The Visa journey panel has **🎉 Visa approved** and **Visa refused** buttons: the file moves to *Decision*, the
+  decision day is kept, and an approved file turns into the **review and referral** panel.
+* **Review request.** One tap sends the client a WhatsApp message (congratulations, your Google / Facebook / website review links, their
+  private status-page link, and a request to send friends and family — "mention your number GG12"). The portal opens WhatsApp with the text
+  ready; a person presses Send. **Nothing is sent to a client automatically** — fully automatic WhatsApp messages need a WhatsApp Business
+  template approved by Meta, which is a separate setup.
+* **The client's own status page** (`/case-status/<code>`) shows an "Alhamdulillah — your visa is approved" banner and the review buttons
+  once the file is *Approved*. Opening a link is noted on the file ("Opened the link"). The review itself is written on Google / Facebook,
+  so the portal cannot see it — press **Posted** once you have seen it. Review links are shown to **every** approved client, whatever
+  rating they give (Google and Facebook do not allow asking only happy customers).
+* **Brand & Reviews** (Head Manager): visas approved and the approval rate, who still has to be asked, who was asked / opened the link /
+  posted, the private ratings clients gave, the clients who sent new clients (counted from "Referred by" on the new file), a monthly
+  goal bar (reviews, success stories, referrals — you set the targets) and a six-point brand checklist. The review links and targets are
+  saved here; only the Head Manager can change them, everyone signed in can read them.
+* **Projects.** All of this is per project — Education has its own links, its own files and its own follow-ups. The public feedback form and
+  the review-link tracking find the client's project from the reference code.
 
-Nothing here can watch a website, so the work that cannot be automated is *looking at the official pages* and *calling the
-clients who are ready*. The portal is built so that one person can do both without keeping track of anything in her head.
+## Projects — every project is its own workspace (home page and left menu)
 
-* **Check round (top of the Countries tab).** The portal says how many official pages are due and puts the one furthest behind first.
-  *Start check round* walks through them one by one: the page opens in a new tab, she taps **Nothing is open**, **Dates are showing** or
-  **The page will not open**, and the portal does the rest — marks the page checked, files the alert (with her name, the time, the link and
-  the centre if she knows it; the same sighting twice in 20 minutes is filed once), and writes the audit line. *Dates are showing* goes
-  straight to a "move now" card: open the live board, or alert the team. A page that would not open is logged but **stays on the list**,
-  because she did not really see it. *Skip* records nothing.
-* **How often.** One setting makes every page due every 1, 2, 3, 4, 6, 12 or 24 hours (per-country settings are still under
-  Providers & health). A page is *Fresh* until it is that old, *Due* until twice that, then *Overdue*; countries that were never checked come first.
-* **Reminders.** A count on the Slot Desk sidebar item and in the browser tab title, and a slim strip at the top of every screen (*Start check round* / *Later* =
-  30 minutes; it sits in the page, never floating over buttons). Reminders run **9 am to 8 pm Pakistan time, at most every 30 minutes**, can be switched off per computer,
-  and an optional browser pop-up can be allowed. **They only work while the portal is open in a browser** — a web page cannot wake a closed
-  computer or phone. (Messages that reach a closed phone would need a WhatsApp Business template and a paid sender, which are not set up.)
-* **Check history.** Read back from the audit trail: how many checks, how many times dates were showing, how many times a page failed
-  to open, and when (three-hour stretches, Pakistan time). It names a "best stretch" only after 10 checks, and says that it only shows when
-  *we looked*, not when the provider releases dates.
-* **Seats at an opening (Stand-by).** *People on the call at that time* (from the rota, or 1–6) × *clients one person can guide* = seats.
-  The most urgent ready clients fill the seats (**This opening**); the others are marked **Next opening** and get no stand-by message,
-  so nobody is told to wait by the phone and then left without help. With no rota entered nobody is held back.
-* **Slot Desk only.** In *HR → Open profile* tick **Slot Desk only** for the person who does this work. She sees *My Portal* and *Slot Desk*
-  and nothing else; the server lets her read and write the seven slot lists and still refuses every list with money, pay or private
-  records in it (and the team list, so she cannot give herself more). This is a much smaller thing to hand over than **full admin**, which
-  is the same as the Head Manager login. Unticking it takes the access away at once.
+The firm runs projects, and **each project keeps its own data, completely apart**: leads, client files, appointments, staff, attendance,
+accounts, loans, pricing, targets — every list. Choosing a project shows that project's data and tabs and nothing else.
 
-One honest limit: a single person can guide about **3 to 5 clients at once** at an opening. The portal tells you how many fit; for more,
-add people to the rota or accept that the rest wait for the next opening or a cancelled slot.
-
-### Tabs
-
-* **Countries (opening screen).** The check round panel, then one card for each of the five countries: provider, mode ("Manual · no approved feed"),
-  clients waiting and urgent, official release time if one was announced, last alert, and whether the official page
-  has been looked at in time (*Fresh / Due / Overdue / Never checked / Paused*). *Mark page checked* records who looked
-  and when. The banner shows *Official releases ahead*.
-* **Alerts.** Log what was announced or seen. Six kinds, each with its own rules about how sure we can be:
-  *Release announced* and *Confirmed future release* need an **Official notice** and a link (the official page is
-  pre-filled); a confirmed future release also needs a date and time that is still in the future, and can add itself to
-  Release times. *Dates seen* and *Cancelled slot seen* are observations: they can only be "Seen by staff",
-  "Reported by client" or "Unverified", and are always worded as *a staff observation, not a provider announcement — the
-  dates may already be gone*. *Check by hand* and *Source not opening* are cautions. The same alert reported twice in a
-  short window is filed once (20 min for observations, 60 min for cautions, a day for announcements). Overdue
-  official-page checks appear as *manual verification required* reminders with an *I checked it* button. Filter by country
-  and kind, mark handled, download CSV.
-* **Alert the team.** Each alert opens a message that claims no more than the alert does. It opens WhatsApp for one person at a time,
-  writes that down (*Opened*), and the person pressing confirms *Sent ✓* or *Did not go*. Each person is told once; a failed try
-  can be repeated up to 3 times, then the screen says to phone them. The **notification log** shows every try (who, when,
-  status, attempt). People set as "alerted first" for a country are listed first.
-  **Email is not built** (no mail service is connected); WhatsApp links and copy-to-clipboard are the only channels.
-* **Stand-by.** The hour before dates are *likely* to open. Nothing can know the exact minute (no provider gives advance notice),
-  so this tab prepares the people instead. Pick the country and the time to be ready for (Pakistan time): it fills in from the
-  opening already entered under Release times & rota, and *Official notice* can only be chosen when an official notice for that exact
-  date and time is on file — otherwise the time is an *Our estimate* and the message says so. It then splits the waiting clients into
-  **Ready** (all six readiness items), **Nearly ready** and **Not ready**, shows how many staff are needed (clients one person can
-  guide at once, 2–5, default 3) against the people on the rota for that time, and who is guiding whom (with a warning when someone has
-  too many, or a client has nobody). Ready clients get a stand-by WhatsApp message (be free from 30 minutes before, phone and passport
-  beside you; *you* do the live selfie and the SMS code, we guide; no date is promised); clients who are not ready get a message listing
-  exactly the papers still missing. Same rules as team alerts: the portal only opens WhatsApp, staff confirm *Sent* or *Did not go*, each
-  client is told once per window, a failed try can be repeated up to 3 times. Tries appear in the notification log and the audit trail
-  (names only). The last window you used is remembered in your browser only.
-* **Waiting list.** Every client who needs a date: country, centre, people, visa type, purpose, the date range the
-  client can accept, "must travel by", priority, who looks after them, and a six-item **readiness checklist**
-  (passport valid, photos, insurance, bank/income papers, travel plan and stay, form filled) shown as *Ready / Almost ready /
-  Not ready* (this is what Stand-by uses). The same phone or name cannot be added twice for the same country. Search by name or phone and filter by staff.
-  *Booked* asks for the date, time, how it was booked and the **official confirmation reference**, then puts the appointment in the
-  Appointments calendar. Passport numbers in the booking pack are never in exports or the audit trail.
-* **Live booking.** The board for the moment dates open: waiting clients in order, *Call*, *WhatsApp*, *They are booking*,
-  *Booked*, *No slot*, *Try again*. Saved for the whole team so two people never call the same client. The client books in
-  their own name; the team guides.
-* **Release times & rota.** The time a centre says new dates open (weekly days, or one date), who is on duty, and where it
-  came from: **Official notice** (with a link) or **Our estimate**. The top of the screen counts down to the next opening.
-* **Where to book.** A card per country (Spain, Belgium, Norway, France, Switzerland, Italy, Netherlands): who takes the
-  application in Pakistan, the steps, the rules, the official pages and questions to put to the provider in writing, with how much of it
-  was checked and when. France and Switzerland are marked *partly checked*.
-* **Providers & health.** The provider research table (country, provider, official URL, advance release information, approved
-  integration available?, verification evidence, implementation status) with a plain verdict; a health row per country
-  (fresh/due/overdue/paused, alerts in 7 days, page errors in 7 days); per-country settings (official URL, check every N hours,
-  who to alert first, pause); and the log of pages that would not open.
-* **Results.** After each opening log *Got slots / Not open / Missed*. After 5 results it shows the best days and hours — labelled as an
-  estimate from our own log, never an announcement.
-* **Broker cost.** The extra fee paid when a slot was a *Paid middleman* one (separate tracker, not posted to Finance).
-* **Audit trail.** Who did what and when, for cases, alerts, releases, results, notices, page checks, settings and clean-ups.
-  It records names and actions only — never phone numbers, passport numbers or booking-pack text. Filter and search; the newest 3000 lines are kept.
-
-### Data, exports and clean-up
-
-* Collections (admin-only, plus staff marked *Slot Desk only*): `slotwaiting`, `slotreleases`, `slotlog`, `slotalerts`, `slotnotices`, `slotaudit`, `slotconfig`.
-* **CSV downloads** for clients, alerts and the audit trail. Cells that start with `=`, `+`, `-` or `@` get a leading quote so Excel cannot run them
-  as formulas. The client report never contains the booking-pack details.
-* **Clean-up (Audit trail tab).** Choose 90 / 180 / 365 / 730 days: it counts, then removes finished (booked or cancelled) clients and audit lines older than
-  that. Clients still waiting are never touched. The clean-up itself is written to the audit trail.
-* **Backup.** Everything lives in the JSON files on the Render disk: use Render's disk snapshots, or download the CSVs regularly.
-* **Test and production.** Run a separate Render service (own disk) for testing. No provider login, key or token is stored anywhere in the portal.
-
-### What is still manual, and what needs a provider's approval
-
-* Someone has to open each official page (the check round makes that one tap per page); the portal reminds them while it is open in a browser.
-* Reminders cannot reach a closed computer or phone, and email is not built.
-* Every observation is typed in by a person. Nothing reads a provider site.
-* For any automatic feed, written approval from the provider (BLS, VFS Global, AEG) is needed first; none exists today.
-* Spain, Switzerland and France were only partly verified from official pages (the Pakistan BLS site itself was not opened).
+* **Visit Visa Consultancy** is the existing business. Everything that was in the portal before projects belongs to it, exactly where it
+  already was (the original data folder) — nothing was moved or copied.
+* **Education Consultancy** (Study Visa Consultancy) is a **new, empty workspace**: `<data folder>/projects/education/`. It has the same
+  tabs, all empty, and its home page shows four first steps (add the team · set the prices · open the accounts · start taking enquiries).
+* **Signing in.** The first screen is a welcome with a good-morning / afternoon / evening greeting (Pakistan time). The **Head Manager** picks
+  a project card (*Visit Visa Consultancy* or *Education Consultancy*), enters the PIN, and that project opens directly. A **team member**
+  does not choose a project: they press *Team member? Sign in with your name*, pick their name (listed under their project), enter their
+  PIN, and open straight into the project they work in. Only the Head Manager ever sees the project choice.
+* **Switching** (Head Manager only, after signing in): the *Projects* block at the top of the left menu, or the project cards on the home page. The page
+  reloads on the home screen, the top bar shows the project's name, and the menu heading changes — so you always know where you are.
+* **Teams.** Each project has its own team (HR Department). A team member signs in from the same login screen (names are grouped under their project) and works **only** in their project; they cannot switch. The home page lists the teams working on the
+  project you are in.
+* **What is shared:** only the Head Manager PIN (one PIN opens every project), the logo/brand, and public links (a client's case-status
+  link or QR code is looked up in every project). The website lead form (`/api/leads`) adds leads to **Visit Visa Consultancy**.
+* **Technical:** the project is written into the signed sign-in cookie, so a browser cannot change it by hand; the server then reads and
+  writes only that project's folder for the whole request (`lib/store.ts` + `lib/projectScope.ts`), even when two people work in
+  different projects at the same moment. Adding a third project later is one line in `lib/store.ts` and `lib/projects.ts`.
+* **Not per project yet:** the automatic WhatsApp daily report (it runs for Visit Visa Consultancy), and moving a person or a client file
+  from one project to another (do it by adding them again in the other project).
 
 ## Sales Coach (Marketing → Sales Coach, and inside every Sales agent's portal)
 
@@ -467,11 +414,94 @@ for the 12 countries you work with.
 
 * Every module has its own colour, banner and icon (set in `lib/moduleTheme.ts`), so you always know
   where you are. The shared building blocks are in `components/ui/Kit.tsx`.
-* **Finance is one flow of six screens** with the same tabs on each: *Overview → Who owes us → Money
-  going out → Profit & growth → Month-end → Books & banks*. Everything is built from four plain numbers:
+* **Finance has five places in the left menu** (no second row of tabs): *Finance Home · Daily Book · Who Owes Us · Money Going
+  Out · Monthly Report*. **Finance Home** starts with *What do you want to do?* — big buttons for money came in, money went out,
+  move money, loan, personal withdrawal, who owes us, account balances and close the month. The usual rhythm: every day write the
+  money in the Daily Book → remind clients who owe → on the 1st close last month in Monthly Report.
+  *Daily Book* has four views (Today's book · Accounts & statements · Loans · Reports & set-up); *Monthly Report* has two
+  (Profit & growth · Close the month). Everything is built from four plain numbers:
   **Received** (cash that arrived) − **Spent** (cash that left) = **What we kept**, and next to them
-  **Clients still owe** (not counted until it is paid). The Overview explains the month in plain
+  **Clients still owe** (not counted until it is paid). Finance Home explains the month in plain
   sentences and lists what needs your attention.
+* **Finance made simple (v14).** The eight buttons on Finance Home are big icon buttons with short names (Money in · Money out ·
+  Move money · Loans · Personal · Who owes us · Account balances · Close the month), followed by a three-step rhythm. In the
+  *Money in / Money out* form the most common things are **one-tap buttons** (rent, salary, utilities, internet, tea, mess & meals,
+  fuel, generator fuel & gas, marketing, subscriptions & software, embassy fees, other); the full drop-down is still there.
+  Account numbers (1001, 1101 …) stay in set-up and in the CSV export, but are no longer shown on the cards or in the drop-downs.
+  *Money Going Out* now starts with what still has to be paid; the sales/“our business” cards moved into a closed section at the
+  bottom (*How much business we did*). *Monthly Report* shows six growth measures (the rest under “Show all measures”), and the
+  month-by-month table and the “How are these numbers worked out?” text open on demand — printing a report still includes them.
+  New expense categories live in `EXPENSE_GROUPS` and the quick buttons in `QUICK_EXPENSES` (`lib/dailybook.ts`).
+
+## The Daily Book (Finance → Daily Book)
+
+The old "Books & Banks" page was a list of entries with bank balances typed in by hand. Nothing said *which
+account* a payment went into, so cash and bank could not be kept apart and a day could not be checked. It is now
+the **Daily Book**, in the same place (the Finance step and the sidebar entry keep their old id, `accounts`).
+
+**Accounts have numbers.** Cash in hand `1001`, Bank `1101`, Mobile wallet `1201`, Savings / reserve `1301` (the
+first digits tell the kind; you can change any number). Each account has an opening balance on a start day.
+Entries before that day are not counted in that account. The first time you open the page it offers the accounts you
+already have, with their typed-in balance as the opening, plus a Cash and a Savings account if they are missing.
+
+**Every entry says which account it used.** Money in, money out and **Move money** (cash → bank, bank → savings…;
+a move is neither income nor expense, so it never changes profit). Entries carry a voucher number (`RV-0001` money
+in, `PV-0001` money out, `TV-0001` moves). Entries made on other screens (a client payment, payroll, embassy fees,
+ads) get their number, in date order, the first time the Daily Book is opened; they are changed where they were
+made, but their account can be changed on the row. An entry with no account falls to Cash in hand and is flagged
+until you pick one (or confirm all of them in one click). The *Record payment* form on a client's file and *Pay all
+staff* in Payroll now have a "Received into / Paid from" box.
+
+**Each day has an opening and a closing balance for every account**, worked out from the entries (nothing is typed
+twice): opening + money in − money out ± moves = closing. Go back or forward one day, print the day, copy a WhatsApp
+summary, export the month as CSV.
+
+**Money clients will pay later is its own account, `3001 Client balances (to come)`.** It is not money in hand and
+is shown with a dashed border beside the real accounts: opening, new files charged, paid in, closing. It is worked
+out from the same file balances as *Who owes us*; on the day a client pays, the payment goes into the account chosen
+on the payment form. Set money aside for later with *Move money → Savings*.
+
+**Where client money goes (Daily Book → Accounts & statements).** A client's first payment on the visa fee is the
+*advance* — money the business can use for salaries and bills. Everything the client pays after that is the *balance*,
+and goes to savings. Pick the two accounts once and press *Switch on*. Consultation and appointment fees count as
+advance money; an invoice's "Mark advance paid / balance paid" counts as advance / balance. It applies to payments
+received from the day it is switched on, also to payments staff record (staff never see the accounts — the rule places
+them), and an account chosen by hand on a payment or a row always wins. Placed entries show "auto · Advance money /
+Balance (later) money" on their row. Changing or switching off the rule first writes the account onto everything the old
+rule had placed, so it only affects money received from then on and never moves a past balance. Data: `bankaccounts`
+gained `takes` ('advance' | 'later') and `takesFrom`. Money that clients still owe stays in `3001`, outside all of this.
+
+**Loans (Daily Book → Loans).** Money we lent (someone owes us) and money we borrowed (we owe it back). Add a loan with
+its amount, date, and optionally the monthly instalment and the first due date; tick "also write it in the Daily Book" to
+make the money leave / enter an account on that day. Each payment is recorded with a date and an account: it is kept on
+the loan (history, "take back" if it was a mistake) and written in the Daily Book as an RV / PV entry, so the account
+balance moves the day the money moves. The next due date and "N days late" are worked out from the amount repaid, so a
+taken-back payment corrects them. Loan entries are locked in the Daily Book (change them on the Loans tab) and are
+**financing, not income or cost**: `isFinancing()` in `lib/finance.ts` keeps them out of profit, the Daily Report and the
+Reports/Dashboard income figures, while Month-End adds them back as their own lines so the expected balance still matches
+the bank. Data: `loans` gained `instalment`, `firstDue`, `account`, `startTxId`, `payments`; `transactions` gained `loanId`.
+
+**Personal withdrawals.** Money the Head Manager takes from a company account for personal use (it is not paid back, so it
+is not a loan). Record it in Daily Book → "+ Money out" with the category "Personal withdrawal" (who took it, and the kind:
+personal draw, family expense, personal travel, other), or in Daily Book → Reports & set-up → Personal expenses with an account chosen.
+`lib/personal.ts` writes both together: a Daily Book entry (PV voucher, `personalId`) so the account balance, the day's
+Money-out list, the account statements and every monthly opening / closing balance move on that day, and the Personal
+expenses record. Deleting the personal expense removes the Daily Book entry too. The category is part of
+`FINANCING_OUT` in `lib/finance.ts`, so it never counts as a business cost, and Month-End shows "Personal withdrawals" as
+its own line. Data: `personalexpenses` gained `account`, `txId`; `transactions` gained `personalId`.
+
+**Close the day.** Count the drawer; the book says what should be there. A shortage or excess is shown; if an
+entry for that day is added, changed or removed after closing, the page says the book changed after closing.
+Reopen removes the closing.
+
+**Accounts & statements** lists every account with its number, opening balance and balance today, and gives the
+statement of any account for any month (opening, each line with the balance after it, closing) as CSV or print.
+
+Other screens now read the same balances: Finance Home ("In bank & cash"), Monthly Report → Close the month ("the Daily Book shows…"),
+Loans, targets & reports, and the Assistant. An old account that was never switched on keeps its typed-in balance.
+Data: `bankaccounts` gained `kind`, `code`, `opening`, `openingDate`; `transactions` gained `account` and `voucher`;
+new lists `transfers` and `dayclosings` (Head Manager only, like the other money lists). The numbers are in
+`lib/dailybook.ts`; tests are `unit_dailybook.js` and `test_dailybook.js`.
 
 ## Running it locally
 

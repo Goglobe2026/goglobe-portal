@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useAppData } from '@/lib/AppDataContext';
 import { money, fmtDate, genId, today, LEAD_STAGES } from '@/lib/constants';
 import { overallPaid } from './Cases';
+import { MyVisaFollowUps } from './VisaFollowUps';
 import { Modal, ModalTitle, ModalFoot, Field, SectionHead, Stamp } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { AnnouncementsPanel } from './Announcements';
@@ -13,7 +14,7 @@ import { unreadFor } from '@/lib/messages';
 import { PayslipHistory, lineNet } from './Payroll';
 import type { TeamMember, Lead } from '@/lib/types';
 import { totalSpend, campaignStatus } from '@/lib/campaigns';
-import { closerOf, casesClosedBy, collectedFor, dueCaseBonuses, payrollDueDate, shiftMonth, monthLabel, PAYROLL_DAY } from '@/lib/finance';
+import { closerOf, casesClosedBy, collectedFor, dueCaseBonuses, payrollDueDate, shiftMonth, monthLabel, PAYROLL_DAY, isFinancing } from '@/lib/finance';
 
 function nowTime() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
 function waLink(phone: string, text: string) {
@@ -184,6 +185,7 @@ export function MyPortal() {
             </table>
           </div>
           <div className="text-[11.5px] text-[var(--faint)] -mt-3 mb-3.5">Pick a follow-up date when you speak to someone — it'll show up on the calendar and remind you when it's due.</div>
+          <MyVisaFollowUps staffId={t.id} />
           <SectionHead title="My cases" count={String(myCases.length)} />
           <div className="card p-0 overflow-auto">
             <table><thead><tr><th>Client</th><th>Destination</th><th>Case stage</th><th>Status</th><th>Documents</th></tr></thead>
@@ -491,7 +493,7 @@ function DepartmentSnapshot({ department }: { department: string }) {
   if (department === 'Accounts') {
     const receivable = cases.reduce((s, c) => s + (c.fee + c.apptFee + c.consultFee - c.discount - (c.paid + c.apptPaid + c.consultPaid)), 0);
     const thisMonth = today().slice(0, 7);
-    const incomeMonth = transactions.filter(x => x.type === 'Income' && x.date.slice(0, 7) === thisMonth).reduce((s, x) => s + x.amount, 0);
+    const incomeMonth = transactions.filter(x => x.type === 'Income' && !isFinancing(x) && x.date.slice(0, 7) === thisMonth).reduce((s, x) => s + x.amount, 0);
     return (
       <div className="grid grid-cols-3 gap-3.5 max-md:grid-cols-1">
         <MiniMetric label="Accounts receivable" value={money(Math.max(0, receivable))} />

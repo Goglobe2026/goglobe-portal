@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { updateCollectionSync } from '@/lib/store';
 import { genId, today } from '@/lib/constants';
 import { buildLeadsFromRows } from '@/lib/leadImport';
@@ -18,7 +19,7 @@ import type { Lead } from '@/lib/types';
 //     and the portal works out the rest (same rules as "Sync from Google
 //     Sheet"). A lead that is already in the portal is answered with 200 and
 //     { duplicate: true } instead of being added twice.
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
 
   if (body && typeof body.row === 'object' && body.row) {
@@ -72,3 +73,5 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ ok: true, lead }, { status: 201 });
 }
+
+export const POST = scoped(_POST);

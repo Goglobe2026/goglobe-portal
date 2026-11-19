@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import { askGuide } from '@/lib/coach';
 import { coachProvider, coachModel, askAi, cleanContext, cleanHistory, rateLimited } from '@/lib/coachAi';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 // Is an AI assistant connected? (Only says yes or no — never the key.)
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   const s = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!s) return NextResponse.json({ error: 'Please log in.' }, { status: 401 });
   const p = coachProvider();
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 //  mode 'chat' (default): answer a sales question.
 //  mode 'post': tidy up a social post draft (needs an AI key; otherwise the draft is returned as it is).
 // Without an AI key — or if the AI service fails — the answer comes from the built-in guide.
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const s = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!s) return NextResponse.json({ error: 'Please log in.' }, { status: 401 });
   const body = await req.json().catch(() => null);
@@ -54,3 +55,6 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ source: 'guide', guide: askGuide(question, context?.destination) }, { headers: NO_STORE });
 }
+
+export const GET = scoped(_GET);
+export const POST = scoped(_POST);

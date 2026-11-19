@@ -17,7 +17,7 @@ export function useGroupStats(groupId: string): GroupStat[] {
 
   if (groupId === 'grp-marketing') {
     const overdue = leads.filter(l => l.nextFollowUp && l.nextFollowUp <= todayStr && !['Converted', 'Lost'].includes(l.stage)).length;
-    const tagged = leads.flatMap(l => l.messages).filter(m => m.direction === 'Out' && (m.responded === 'Yes' || m.responded === 'No'));
+    const tagged = leads.flatMap(l => l.messages || []).filter(m => m.direction === 'Out' && (m.responded === 'Yes' || m.responded === 'No'));
     const responded = tagged.filter(m => m.responded === 'Yes').length;
     return [
       { label: 'Follow-ups due', value: String(overdue), tone: overdue ? 'warn' : 'good' },

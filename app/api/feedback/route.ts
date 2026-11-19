@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readCollection, writeCollection } from '@/lib/store';
-import { getCaseStatusData } from '@/lib/case-verify';
+import { readCollection, writeCollection, runInProject, DEFAULT_PROJECT } from '@/lib/store';
+import { findCaseProject } from '@/lib/case-verify';
 
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const body = await req.json();
   const { caseReferenceCode, rating, wouldRecommend, moneyDemanded, moneyDemandedDetails, comment } = body;
 
@@ -36,4 +36,12 @@ export async function POST(req: NextRequest) {
   await writeCollection('clientfeedback', feedback);
 
   return NextResponse.json({ ok: true });
+}
+
+// A client is not signed in, so the project comes from their reference code — a client of the Education project must reach their own
+// project's files, not Visit Visa's.
+export async function POST(req: NextRequest) {
+  const body = await req.clone().json().catch(() => null);
+  const project = typeof body?.caseReferenceCode === 'string' ? findCaseProject(body.caseReferenceCode) : null;
+  return runInProject(project || DEFAULT_PROJECT, () => _POST(req));
 }

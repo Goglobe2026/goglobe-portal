@@ -1,4 +1,5 @@
 'use client';
+import { totalFunds } from '@/lib/dailybook';
 import { useState } from 'react';
 import { printSheet } from '@/lib/printSheet';
 import type { CSSProperties, ReactElement } from 'react';
@@ -39,7 +40,7 @@ export function MonthlyClosing() {
 }
 
 function ClosingSheet({ month }: { month: string }) {
-  const { transactions, cases, setCases, payRuns, bankAccounts, monthlyClosings, setMonthlyClosings, logActivity, campaigns, appointments } = useAppData();
+  const { transactions, cases, setCases, payRuns, bankAccounts, monthlyClosings, setMonthlyClosings, logActivity, campaigns, appointments, transfers } = useAppData();
   const toast = useToast();
   const todayStr = today();
 
@@ -68,11 +69,12 @@ function ClosingSheet({ month }: { month: string }) {
   const [note, setNote] = useState(closing?.note || '');
 
   const opening = closing ? closing.openingBalance : prevClosing ? prevClosing.carriedBalance : (manualOpeningAllowed ? Number(openingManual) || 0 : 0);
-  const expected = opening + f.totalIn - f.totalOut;
+  const expected = opening + f.totalIn - f.totalOut + f.financingIn - f.financingOut;   // loans and capital move the bank but are not profit
   const actual: number | null = closing ? closing.actualClosing : (actualInput.trim() === '' ? null : Number(actualInput));
   const variance = actual === null ? null : actual - expected;
   const carried = actual === null ? expected : actual;
-  const totalBank = bankAccounts.reduce((s, b) => s + b.balance, 0);
+  // the Daily Book's balance at the end of the month (or today, for a month still running); older typed-in balances are added as they are
+  const totalBank = totalFunds(bankAccounts, transactions, transfers, f.end < todayStr ? f.end : todayStr);
 
   const dueDate = closingDueDate(month);
   const daysLeft = daysBetween(todayStr, dueDate);
@@ -174,10 +176,13 @@ function ClosingSheet({ month }: { month: string }) {
             {lineRow('Salaries paid', f.salaries, '−')}
             {lineRow('Commissions & bonuses paid', f.commissionsBonuses, '−')}
             {lineRow('Other expenses', f.otherExpenses, '−')}
+            {f.financingIn > 0 && lineRow('Loans & capital received (not income)', f.financingIn, '+')}
+            {f.financingOut - f.personalOut > 0 && lineRow('Loans given & repaid (not a cost)', f.financingOut - f.personalOut, '−')}
+            {f.personalOut > 0 && lineRow('Personal withdrawals (not a business cost)', f.personalOut, '−')}
             {lineRow('Expected closing balance', expected, '', true)}
             <tr>
               <td style={td}>Actual cash + bank counted
-                {!closing && <div className="no-print" style={{ fontSize: 13, color: '#5B6270' }}>Optional. Accounts currently shows {money(totalBank)} — <a href="#" style={{ color: '#0B6E4F', fontWeight: 700 }} onClick={e => { e.preventDefault(); setActualInput(String(totalBank)); }}>use this</a></div>}</td>
+                {!closing && <div className="no-print" style={{ fontSize: 13, color: '#5B6270' }}>Optional. The Daily Book shows {money(totalBank)} at {f.end < todayStr ? 'the end of the month' : 'today'} — <a href="#" style={{ color: '#0B6E4F', fontWeight: 700 }} onClick={e => { e.preventDefault(); setActualInput(String(totalBank)); }}>use this</a></div>}</td>
               <td style={{ ...td, ...right }}>
                 {closing
                   ? <b>{closing.actualClosing === null ? '—' : money(closing.actualClosing)}</b>

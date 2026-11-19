@@ -5,6 +5,7 @@ import { ENTRIES, ENTRY_BY_ID, STARTERS_HEAD, STARTERS_STAFF, type Entry } from 
 import { COUNTRIES, countryByWord, docsFor, type Country } from './countries';
 import { coachQueue, nextAction, scriptFor, buildPost, bracket, fill, outboundCount, tipOfDay, postOfTheDay, CADENCE, type PostKind, type ScriptKind } from '../coach';
 import { moneyHome, type MoneyInput } from '../money';
+import { balanceEnd, movements } from '../dailybook';
 import { caseDue } from '../paymentPlan';
 import { caseCharge, casePaid, casesClosedBy, collectedFor, closerOf, monthLabel, shiftMonth } from '../finance';
 import { deskOf, specialtyLabel } from '../specialty';
@@ -281,7 +282,7 @@ function dayPlan(c: Ctx): Reply {
     ? { t: 'p', text: L(c, `${plural(rows.length, 'thing')} need${rows.length === 1 ? 's' : ''} you today:`, `Aaj ${rows.length} cheezein aap ki tawajjoh chahti hain:`) }
     : { t: 'p', text: L(c, 'Everything is in order today — nothing is late and nothing is waiting on you.', 'Aaj sab theek hai — kuch late nahi aur aap ka intezar nahi kar raha.') }];
   if (rows.length) blocks.push({ t: 'rows', items: rows.slice(0, 8) });
-  return done(c, 'attention', blocks, { follow: ['Who owes us money?', 'How much have we received this month?', 'Who is my top agent this month?'], go: [{ tab: 'money', label: 'Finance Overview' }] });
+  return done(c, 'attention', blocks, { follow: ['Who owes us money?', 'How much have we received this month?', 'Who is my top agent this month?'], go: [{ tab: 'money', label: 'Finance Home' }] });
 }
 
 function newLeads(c: Ctx): Reply {
@@ -371,7 +372,7 @@ function moneyNow(c: Ctx): Reply {
       { label: 'Clients still owe', value: money(mh.stillOwed), sub: mh.lateNow ? `${money(mh.lateNow)} late` : 'not counted above until paid', tone: mh.lateNow ? 'bad' : 'warn', go: 'billing' },
     ] },
     { t: 'p', text: mh.story.slice(1, 3).join(' ') },
-  ], { follow: ['Finance in one minute', 'Who owes us money?', 'What do we have to pay out?'], go: [{ tab: 'money', label: 'Finance Overview' }] });
+  ], { follow: ['Finance in one minute', 'Who owes us money?', 'What do we have to pay out?'], go: [{ tab: 'money', label: 'Finance Home' }] });
 }
 
 function payoutsNow(c: Ctx): Reply {
@@ -388,11 +389,14 @@ function payoutsNow(c: Ctx): Reply {
 function bankNow(c: Ctx): Reply {
   if (!c.head) return headOnly(c, 'Bank balances');
   const accs = c.d.bankAccounts;
-  if (!accs.length) return done(c, 'bank', [{ t: 'p', text: 'No bank accounts have been added yet. Add them under Finance → Books & Banks.' }], { go: [{ tab: 'accounts', label: 'Books & Banks' }] });
+  if (!accs.length) return done(c, 'bank', [{ t: 'p', text: 'No bank accounts have been added yet. Add them under Finance → Daily Book.' }], { go: [{ tab: 'accounts', label: 'Daily Book' }] });
+  // accounts switched on in the Daily Book are worked out from the entries; older ones show the balance that was typed in
+  const moves = movements(accs, c.d.transactions, c.d.transfers || []);
+  const bal = (a: (typeof accs)[number]) => balanceEnd(a, c.d.todayIso, moves);
   return done(c, 'bank', [
-    { t: 'p', text: L(c, `Across ${plural(accs.length, 'account')} you hold ${money(sum(accs.map(a => a.balance)))}.`, `${accs.length} accounts mein kul ${money(sum(accs.map(a => a.balance)))} hain.`) },
-    { t: 'rows', items: accs.map(a => ({ label: a.bankName, value: money(a.balance), sub: a.accountTitle })) },
-  ], { go: [{ tab: 'accounts', label: 'Books & Banks' }] });
+    { t: 'p', text: L(c, `Across ${plural(accs.length, 'account')} you hold ${money(sum(accs.map(bal)))}.`, `${accs.length} accounts mein kul ${money(sum(accs.map(bal)))} hain.`) },
+    { t: 'rows', items: accs.map(a => ({ label: a.code ? `${a.code} · ${a.bankName}` : a.bankName, value: money(bal(a)), sub: a.accountTitle })) },
+  ], { go: [{ tab: 'accounts', label: 'Daily Book' }] });
 }
 
 function appointmentsNow(c: Ctx): Reply {

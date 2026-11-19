@@ -73,7 +73,7 @@ export function MoneyHome({ go }: { go: (tab: string) => void }) {
           {month !== current && <button className="btn btn-sm btn-ghost" onClick={() => setMonth(current)}>This month</button>}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="chip" title="Balances typed in under Books & Banks — not a live bank feed"><Icon id="accounts" size={14} />In bank &amp; cash: {money(m.bank)}</span>
+          <span className="chip" title="Worked out from the Daily Book, account by account — not a live bank feed"><Icon id="accounts" size={14} />In bank &amp; cash: {money(m.bank)}</span>
           <span className="chip" style={{ background: m.running ? '#FCF1DC' : m.closed ? '#E4F5EC' : 'var(--accent-soft-2)', color: m.running ? '#9A6212' : m.closed ? '#0B6E4F' : 'var(--accent-ink)' }}>{m.running ? 'Month still running' : m.closed ? 'Month closed' : 'Month finished, not closed yet'}</span>
         </div>
       </div>
@@ -177,24 +177,6 @@ export function MoneyHome({ go }: { go: (tab: string) => void }) {
                 ))}
               </div>
             )}
-        </Panel>
-      </div>
-
-      <div className="mt-4">
-        <Panel title="Where do I record things?" subtitle="Money only moves in these places — everything else on this page is worked out from them">
-          <div className="grid gap-3 max-md:grid-cols-1" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-            {[
-              ['A client paid us', 'Open the client’s case and press “Record a payment”. Their balance and every number here update by themselves.', 'Open Cases', 'cases', GREEN],
-              ['We paid someone', 'Rent, ads and bills: Books & Banks → Add expense. Salaries: Payroll. Embassy fees: add them on the case.', 'Books & Banks', 'accounts', RED],
-              ['A month has ended', 'Month-End shows the cash in and out and the balance to carry forward. Close it by the 5th.', 'Open Month-End', 'closing', BLUE],
-            ].map(([t, d, b, id, c]) => (
-              <div key={t} className="rounded-2xl p-4" style={{ borderLeft: `4px solid ${c}`, background: 'var(--accent-soft)' }}>
-                <div className="font-display text-[16px] font-semibold" style={{ color: c }}>{t}</div>
-                <div className="text-[13px] leading-relaxed mt-1 text-[#33405a]">{d}</div>
-                <button className="btn btn-sm mt-3" onClick={() => go(id)}>{b} →</button>
-              </div>
-            ))}
-          </div>
         </Panel>
       </div>
 

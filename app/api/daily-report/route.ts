@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import { readConfig, writeConfig, isReady, publicConfig, normalizeWhatsApp, type Recipient, type ReportConfig } from '@/lib/reportConfig';
 import { TEMPLATE_BODIES } from '@/lib/dailyReport';
@@ -30,7 +31,7 @@ function state(cfg: ReportConfig) {
   };
 }
 
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   if (!headManager(req)) return deny();
   const cfg = readConfig();
   const asked = req.nextUrl.searchParams.get('date') || '';
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-export async function PUT(req: NextRequest) {
+async function _PUT(req: NextRequest) {
   if (!headManager(req)) return deny();
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return bad('Nothing to save.');
@@ -101,3 +102,6 @@ export async function PUT(req: NextRequest) {
   writeConfig(next);
   return NextResponse.json({ ok: true, ...state(readConfig()) });
 }
+
+export const GET = scoped(_GET);
+export const PUT = scoped(_PUT);

@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { scoped } from '@/lib/projectScope';
 import { readCollection, writeCollection, readRaw, writeRaw, mergeIntoCollection, allHaveIds, updateCollectionSync } from '@/lib/store';
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import type { CollectionName, TeamMember, Session, Case, PayRun, StaffTarget, TeamMessage } from '@/lib/types';
 import { ensureQueryNos, numberIncoming, postOutlaysIfDue } from '@/lib/caseAuto';
 
-const KNOWN_COLLECTIONS: (CollectionName | 'ceopin' | 'revenuegoal' | 'playbook' | 'sheetsyncurl')[] = [
+const KNOWN_COLLECTIONS: (CollectionName | 'ceopin' | 'revenuegoal' | 'playbook' | 'sheetsyncurl' | 'brandsettings')[] = [
   'leads', 'cases', 'appointments', 'team', 'transactions', 'campaigns',
   'attendance', 'ratecard', 'adjustments', 'bankaccounts', 'journalvouchers',
   'requests', 'activity', 'testimonials', 'referralagents', 'grouptours',
-  'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials', 'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances', 'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl',
+  'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials', 'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances', 'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings',
 ];
-const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl'];
+const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings'];
 
 // Collections with real financial or administrative sensitivity — off
 // limits entirely to a regular employee session, both reading and writing,
@@ -18,7 +19,7 @@ const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl'];
 const ADMIN_ONLY_COLLECTIONS = [
   'bankaccounts', 'loans', 'personalexpenses', 'referralagents',
   'clientfeedback', 'journalvouchers', 'ceopin', 'revenuegoal', 'monthlyclosings', 'payrollcategories', 'staffadvances',
-  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig',
+  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
 ];
 
 // Fields stripped from 'team' records before a non-admin ever sees them —
@@ -130,7 +131,7 @@ function protectClosingFields(incoming: Case[], stored: Case[]): Case[] {
   });
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
+async function _GET(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const session = requireSession(req);
   if (!session) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
@@ -192,7 +193,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
   return NextResponse.json(readCollection(collection as CollectionName));
 }
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
+async function _PUT(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const session = requireSession(req);
   if (!session) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
@@ -217,8 +218,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
   if (OWN_ONLY_READ_COLLECTIONS.includes(collection) && !admin) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
   }
-  // Everyone can read announcements; only an admin can post or change them.
-  if (collection === 'announcements' && !admin) {
+  // Everyone can read announcements; only an admin can post or change them. The same goes for the Brand & Reviews links and targets.
+  if ((collection === 'announcements' || collection === 'brandsettings') && !admin) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
   }
 
@@ -263,3 +264,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
   }
   return NextResponse.json({ ok: true });
 }
+
+export const GET = scoped(_GET);
+export const PUT = scoped(_PUT);

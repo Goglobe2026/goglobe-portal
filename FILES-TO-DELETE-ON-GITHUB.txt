@@ -1,0 +1,21 @@
+OPTIONAL — Slot Desk clean-up
+=============================
+Slot Desk was removed from the portal. The app works whether or not you delete these
+files (they are no longer used by any screen). Deleting them just keeps the project tidy.
+
+On GitHub: open each file -> the "..." menu -> Delete file -> Commit.
+
+components/modules/SlotDesk.tsx
+components/modules/SlotDeskPanels.tsx
+components/modules/SlotDeskRound.tsx
+components/modules/SlotDeskStandby.tsx
+components/shell/SlotReminder.tsx
+lib/slotalerts.ts
+lib/slotchecks.ts
+lib/slotdesk.ts
+lib/slotguides.ts
+lib/slotproviders.ts
+lib/slotreport.ts
+lib/slotstandby.ts
+
+Your old Slot Desk data (data/slot*.json on the Render disk) is NOT touched.

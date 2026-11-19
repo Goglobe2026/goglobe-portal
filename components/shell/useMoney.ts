@@ -5,9 +5,9 @@ import type { MoneyInput } from '@/lib/money';
 
 // Everything the money screens read, gathered once.
 export function useMoneyInput(): MoneyInput {
-  const { transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings } = useAppData();
+  const { transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings, transfers } = useAppData();
   return useMemo(
-    () => ({ transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings }),
-    [transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings],
+    () => ({ transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings, transfers }),
+    [transactions, cases, leads, payRuns, loans, personalExpenses, appointments, team, bankAccounts, monthlyClosings, transfers],
   );
 }
