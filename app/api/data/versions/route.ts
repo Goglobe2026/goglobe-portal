@@ -14,12 +14,12 @@ const LISTS = [
   'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials',
   'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances',
   'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters',
-  'messages', 'qcchecks', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
+  'messages', 'qcchecks', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'bills',
 ];
 const ADMIN_ONLY = [
   'bankaccounts', 'loans', 'personalexpenses', 'referralagents',
   'clientfeedback', 'journalvouchers', 'monthlyclosings', 'payrollcategories', 'staffadvances',
-  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
+  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'bills',
 ];
 
 const SLOT_LISTS = ['slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig'];

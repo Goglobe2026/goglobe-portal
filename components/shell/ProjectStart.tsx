@@ -3,8 +3,8 @@ import { useAppData } from '@/lib/AppDataContext';
 import { projectOfSession } from '@/lib/projects';
 import { Panel } from '@/components/ui/Kit';
 
-// Shown on the home page of a project that has nothing in it yet (Education Consultancy at the start): says plainly that
-// it is a separate, empty workspace, and walks through the first steps. Disappears once the project has real data.
+// Shown on the home page of a workspace that has nothing in it yet (the Education door at the start): walks through the first steps.
+// Disappears once the workspace has real data. It never names the project — each project has its own sign-in door.
 const go = (tab: string) => window.dispatchEvent(new CustomEvent('goto-tab', { detail: tab }));
 const STEPS: { n: number; title: string; text: string; tab: string; label: string }[] = [
   { n: 1, title: 'Add the team', text: 'Counsellors, documentation and finance staff who will work on this project.', tab: 'hr', label: 'Open HR Department' },
@@ -17,10 +17,10 @@ export function ProjectStart() {
   const { session, leads, cases, team, transactions, bankAccounts } = useAppData();
   const p = projectOfSession(session);
   const empty = !leads.length && !cases.length && !transactions.length && !bankAccounts.length && team.length <= 0;
-  if (p.id === 'visit' || !empty) return null;
+  if (!empty) return null;
   return (
     <div className="mb-7 rise-2" data-testid="project-start">
-      <Panel title={`${p.name} — a new, empty workspace`} subtitle="Nothing from Visit Visa Consultancy is here, and nothing you add here will appear there" testid="project-start-panel">
+      <Panel title="Getting started — this workspace is empty" subtitle="Four steps and you are ready to work" testid="project-start-panel">
         <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
           {STEPS.map(x => (
             <button key={x.n} onClick={() => go(x.tab)} data-testid={`ps-step-${x.n}`} className="text-left rounded-xl px-3.5 py-3 hover:shadow-md transition-shadow"

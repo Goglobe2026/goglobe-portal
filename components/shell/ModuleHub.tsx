@@ -9,9 +9,7 @@ import { moneyHome } from '@/lib/money';
 import { useMoneyInput } from './useMoney';
 import { useGroupStats } from './groupStats';
 import { openAssistant } from './AssistantDock';
-import { ProjectsStrip } from './ProjectsStrip';
 import { ProjectStart } from './ProjectStart';
-import { projectOfSession } from '@/lib/projects';
 import { followUpsDue } from '@/lib/visaFollowUp';
 import { reviewState } from '@/lib/brand';
 
@@ -77,7 +75,6 @@ export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
         )}
       </div>
 
-      {isHead && <ProjectsStrip onOpen={onOpen} />}
       {isHead && <ProjectStart />}
 
       {isHead && today_.length > 0 && (
@@ -99,7 +96,7 @@ export function ModuleHub({ onOpen }: { onOpen: (id: string) => void }) {
         </div>
       )}
 
-      <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[var(--muted)] mb-2.5">{projectOfSession(session).name} — your modules</div>
+      <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[var(--muted)] mb-2.5">Your modules</div>
       <div className="grid grid-cols-3 gap-5 max-lg:grid-cols-2 max-md:grid-cols-1">
         {groups.map((g, i) => <GroupCard key={g.id} id={g.id} label={g.label} blurb={g.blurb} onOpen={onOpen} delay={i} />)}
       </div>

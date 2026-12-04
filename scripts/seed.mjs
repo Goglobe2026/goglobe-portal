@@ -101,6 +101,7 @@ write('slotaudit', []);
 write('slotconfig', []);
 write('transfers', []);
 write('dayclosings', []);
+write('bills', []);
 write('messages', []);
 write('attendance', []);
 write('adjustments', []);

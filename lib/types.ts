@@ -75,6 +75,7 @@ export interface CaseBonus {
   paid: boolean;
   paidDate?: string;
   paidRunMonth?: string;
+  kind?: 'Bonus' | 'Commission';   // missing = an ordinary bonus; a commission is picked client by client (Salaries & Bonuses → Commission)
 }
 
 export interface Case {
@@ -337,6 +338,10 @@ export interface Loan {
   account?: string;             // the account the loan money left / entered when it was made
   startTxId?: string;           // the Daily Book entry made when the loan was given / taken
   payments?: LoanPayment[];     // every repayment recorded since the tracker was switched on
+  // Who a loan GIVEN went to — optional, older loans keep working
+  borrowerType?: 'Employee' | 'Director' | 'Head Manager' | 'Other';
+  staffId?: string;             // the employee, when borrowerType is Employee
+  recovery?: 'Salary' | 'Manual';  // Salary = the instalment comes out of each pay run until the loan is cleared
 }
 export interface LoanPayment {
   id: string; date: string; amount: number;
@@ -394,6 +399,7 @@ export interface PayLineItem {
   fullAmount?: number;   // full-month amount when this item is pro-rated by payable days
   refs?: string[];       // ids of case bonuses included in this item
   note?: string;         // small explanation printed under the item on the payslip
+  loanId?: string;       // set on a loan-recovery deduction: the loan it pays down
 }
 
 // How many days of the month the employee is paid for (joining / leaving).
@@ -595,6 +601,9 @@ export interface Transaction {
   // Set when this expense was posted automatically from a campaign payment.
   campaignId?: string;
   adSpendId?: string;
+  // Salary-type payments (salary, commission, bonus, appreciation) belong to the month the work was done in, not the month
+  // they were paid in: October's salary paid on 5 November is still an October cost. Missing = the month of `date`.
+  forMonth?: string;
 }
 
 // One payment to an ad platform. Paid in dollars (USD) with the rate and the
@@ -689,6 +698,28 @@ export interface Transfer {
 }
 
 // The cash count at the end of a day: what the books say should be in the drawer, and what was really counted.
+// A bill or regular payment we have to make: office rent, electricity, internet, an ad vendor, a supplier…
+// It has a due date; "Pay" writes the expense in the Daily Book (with the account it was paid from) and,
+// for a repeating bill, moves the due date to the next one.
+export type BillRepeat = 'None' | 'Weekly' | 'Monthly' | 'Yearly';
+export interface BillPayment { date: string; amount: number; txId: string; account?: string; forDue: string }
+export interface Bill {
+  id: string;
+  title: string;            // "Office rent"
+  payee: string;            // who gets the money — "Landlord", "K-Electric", "Meta ads"
+  category: string;         // expense category it is written under
+  amount: number;           // the usual amount for one due date
+  dueDate: string;          // the next due date (YYYY-MM-DD)
+  repeat: BillRepeat;
+  anchorDay?: number;       // day of the month a monthly / yearly bill falls on (so 31 → 28 → 31 does not drift)
+  account?: string;         // account it is normally paid from
+  note?: string;
+  partPaid?: number;        // part payment already made towards the current due date
+  active: boolean;         // false once a one-off bill is paid or a repeating one is stopped
+  payments: BillPayment[];
+  createdAt: string;
+}
+
 export interface DayClosing {
   id: string;                  // dc_<date>
   date: string;
@@ -787,6 +818,7 @@ export type Collections = {
   slotconfig: SlotConfig[];
   transfers: Transfer[];
   dayclosings: DayClosing[];
+  bills: Bill[];
 };
 
 export type CollectionName = keyof Collections;

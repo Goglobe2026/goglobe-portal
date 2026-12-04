@@ -1,4 +1,5 @@
-import type { Case, TeamMember, PayRun, Appointment } from './types';
+import type { Case, TeamMember, PayRun, Appointment, Bill, ReferralAgent } from './types';
+import { occurrences } from './bills';
 import { caseCharge, casePaid, closedOn, payrollDueDate, shiftMonth, monthLabel } from './finance';
 import { forecast, type Forecast } from './paymentPlan';
 import { caseCost } from './caseBook';
@@ -9,7 +10,7 @@ import { caseCost } from './caseBook';
 // from the cases, payroll and team every time it is shown.
 // ---------------------------------------------------------------------------
 
-export type PayoutKind = 'Embassy / appointment fee' | 'Salary' | 'Case bonus' | 'Referral commission';
+export type PayoutKind = 'Embassy / appointment fee' | 'Salary' | 'Case bonus' | 'Referral commission' | 'Bill';
 export interface PayoutItem {
   kind: PayoutKind;
   who: string;          // client or employee or agent
@@ -18,6 +19,12 @@ export interface PayoutItem {
   date: string;         // '' = no date yet
   sure: boolean;        // false = an estimate (payroll not created yet)
   caseId?: string;
+  billId?: string;      // a bill: Pay writes the expense and moves a repeating bill on
+  outlayId?: string;    // an embassy / appointment fee on a client file: “Paid today” writes it into the books
+  agentId?: string;     // referral commission: the agent who gets it
+  payable?: boolean;    // true = it can be paid from here (right now); false = later dates of a repeating bill
+  go?: string;          // paid in another screen — the tab to open (Pay Run)
+  category?: string;    // expense category it is written under when paid
 }
 export interface PayoutMonth { key: string; label: string; total: number; items: PayoutItem[] }
 export interface Payouts {
@@ -33,7 +40,7 @@ const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 const lineNet = (l: PayRun['lines'][number]) => l.items.reduce((s, i) => s + (i.kind === 'Earning' ? i.amount : -i.amount), 0);
 
 export function upcomingPayouts(
-  d: { cases: Case[]; team: TeamMember[]; payRuns: PayRun[] }, todayStr: string, monthsAhead = 3,
+  d: { cases: Case[]; team: TeamMember[]; payRuns: PayRun[]; bills?: Bill[]; referralAgents?: ReferralAgent[] }, todayStr: string, monthsAhead = 3,
 ): Payouts {
   const items: PayoutItem[] = [];
 
@@ -41,7 +48,7 @@ export function upcomingPayouts(
   for (const c of d.cases) {
     for (const o of c.outlays || []) {
       if (o.posted || !(Number(o.amount) > 0)) continue;
-      items.push({ kind: 'Embassy / appointment fee', who: c.name, detail: `${o.label} — ${c.queryNo || c.referenceCode}`, amount: Math.round(o.amount), date: o.date || '', sure: true, caseId: c.id });
+      items.push({ kind: 'Embassy / appointment fee', who: c.name, detail: `${o.label} — ${c.queryNo || c.referenceCode}`, amount: Math.round(o.amount), date: o.date || '', sure: true, caseId: c.id, outlayId: o.id, payable: true, category: o.category || 'Embassy fees' });
     }
   }
 
@@ -53,7 +60,7 @@ export function upcomingPayouts(
     covered.add(r.month);
     for (const l of r.lines) {
       if (l.paid) continue;
-      items.push({ kind: 'Salary', who: l.staffName, detail: `${monthLabel(r.month)} payroll (approved, not paid yet)`, amount: Math.round(lineNet(l)), date: r.dueDate || payrollDueDate(r.month), sure: true });
+      items.push({ kind: 'Salary', who: l.staffName, detail: `${monthLabel(r.month)} payroll (approved, not paid yet)`, amount: Math.round(lineNet(l)), date: r.dueDate || payrollDueDate(r.month), sure: true, go: 'payroll' });
     }
   }
   const active = d.team.filter(t => (!t.employmentStatus || t.employmentStatus === 'Active' || t.employmentStatus === 'On Leave'));
@@ -65,16 +72,18 @@ export function upcomingPayouts(
     const date = payrollDueDate(m);
     for (const t of active) {
       const pay = (t.salary || 0) + (t.monthlyAllowance || 0);
-      if (pay > 0) items.push({ kind: 'Salary', who: t.name, detail: `${monthLabel(m)} salary (estimate until payroll is created)`, amount: Math.round(pay), date, sure: false });
+      if (pay > 0) items.push({ kind: 'Salary', who: t.name, detail: `${monthLabel(m)} salary (estimate until payroll is created)`, amount: Math.round(pay), date, sure: false, go: 'payroll' });
     }
   }
 
   // 3. Case bonuses promised and not paid yet — paid with the payroll of their month.
+  // (One already inside an approved pay run is counted there with the salary, so it is not listed twice.)
+  const inApprovedRun = new Set(d.payRuns.filter(r => r.status !== 'Draft').flatMap(r => r.lines.filter(l => !l.paid).flatMap(l => l.items.flatMap(i => i.refs || []))));
   for (const c of d.cases) {
     for (const b of c.caseBonuses || []) {
-      if (b.paid || !(b.amount > 0)) continue;
+      if (b.paid || !(b.amount > 0) || inApprovedRun.has(b.id)) continue;
       const who = d.team.find(t => t.id === b.staffId)?.name || 'Employee';
-      items.push({ kind: 'Case bonus', who, detail: `Bonus on ${c.name} (${c.queryNo || c.referenceCode})`, amount: Math.round(b.amount), date: payrollDueDate(b.month || thisMonth), sure: true, caseId: c.id });
+      items.push({ kind: 'Case bonus', who, detail: `${b.kind === 'Commission' ? 'Commission' : 'Bonus'} on ${c.name} (${c.queryNo || c.referenceCode})`, amount: Math.round(b.amount), date: payrollDueDate(b.month || thisMonth), sure: true, caseId: c.id, go: 'payroll' });
     }
   }
 
@@ -83,7 +92,19 @@ export function upcomingPayouts(
     if (!c.referralAgentId || !(c.referralCommissionPercent > 0) || c.status === 'Refused') continue;
     const earned = Math.round(Math.max(0, caseCharge(c) - caseCost(c)) * (c.referralCommissionPercent / 100));
     const due = Math.max(0, earned - (c.referralCommissionPaid || 0));
-    if (due > 0) items.push({ kind: 'Referral commission', who: c.name, detail: `Commission on ${c.queryNo || c.referenceCode}`, amount: due, date: '', sure: true, caseId: c.id });
+    if (due > 0) {
+      const agent = (d.referralAgents || []).find(a => a.id === c.referralAgentId);
+      items.push({ kind: 'Referral commission', who: agent?.name || c.name, detail: `Commission on ${c.name} — ${c.queryNo || c.referenceCode}`, amount: due, date: '', sure: true, caseId: c.id, agentId: c.referralAgentId, payable: true, category: 'Referral commission' });
+    }
+  }
+
+  // 5. Bills and dues: rent, electricity, internet, vendors. A repeating bill is listed for every date up to the end of the window;
+  //    only the next one can be paid (the rest are there so the coming months show what is expected).
+  const windowEnd = `${shiftMonth(thisMonth, monthsAhead - 1)}-31`;
+  for (const b of d.bills || []) {
+    for (const oc of occurrences(b, windowEnd)) {
+      items.push({ kind: 'Bill', who: b.payee || b.title, detail: `${b.title}${b.repeat !== 'None' ? ` (repeats ${b.repeat === 'Weekly' ? 'every week' : b.repeat === 'Yearly' ? 'every year' : 'every month'})` : ''}${oc.first && (b.partPaid || 0) > 0 ? ' — part paid' : ''}`, amount: Math.round(oc.amount), date: oc.date, sure: true, billId: b.id, payable: oc.first, category: b.category });
+    }
   }
 
   // Sort into the buckets.

@@ -7,6 +7,7 @@ import { moneyHome } from '@/lib/money';
 import { useMoneyInput } from '@/components/shell/useMoney';
 import { Panel, BarList, Callout } from '@/components/ui/Kit';
 import { Icon } from '@/components/ui/icons';
+import { MonthGlance } from './MonthGlance';
 
 // The Finance overview. One idea per card, plain words, and the one thing that
 // confuses everyone — money that is OWED — kept visibly apart from money that
@@ -44,7 +45,7 @@ const Op = ({ children }: { children: string }) => (
 
 const GLOSSARY: [string, string][] = [
   ['Received', 'Money that actually arrived — a client payment or any other income. A payment counts in the month it arrives, not the month the file was opened.'],
-  ['Spent', 'Money that actually left — salaries, commissions, ads, rent, bills, and embassy fees paid for clients.'],
+  ['Spent', 'What the month cost — salaries, commissions and bonuses for the month (even if payday is later), ads, rent, bills, and embassy fees paid for clients.'],
   ['What we kept', 'Received minus spent. If it is below zero, more went out than came in this month.'],
   ['Clients still owe', 'The unpaid part of the fees we have charged. It is NOT money we have — it only turns into “received” on the day the client pays.'],
   ['Opened this month', 'The total value of files opened in the month. It shows how much business was sold, not how much cash arrived.'],
@@ -82,12 +83,14 @@ export function MoneyHome({ go }: { go: (tab: string) => void }) {
       <div className="flex gap-3.5 flex-wrap items-stretch">
         <Big testid="mh-received" tone={GREEN} label="Received" value={money(m.received)} line={`Cash that reached the account${m.receivedOther > 0 ? ` (${money(m.receivedClients)} from clients, ${money(m.receivedOther)} other)` : ' from clients'}.`} delta={m.running ? null : pctDelta(m.received, m.prev?.received)} />
         <Op>−</Op>
-        <Big testid="mh-spent" tone={RED} label="Spent" value={money(m.spent)} line="Cash that left the account: pay, fees, ads, bills." delta={m.running ? null : pctDelta(m.spent, m.prev?.spent)} goodUp={false} />
+        <Big testid="mh-spent" tone={RED} label="Spent" value={money(m.spent)} line="Staff pay for the month (paid or still to pay), fees, ads, bills." delta={m.running ? null : pctDelta(m.spent, m.prev?.spent)} goodUp={false} />
         <Op>=</Op>
         <Big testid="mh-kept" tone={m.kept >= 0 ? 'hsl(128 56% 30%)' : RED} label="What we kept" value={`${m.kept < 0 ? '− ' : ''}${money(Math.abs(m.kept))}`} line={m.keptShare === null ? 'Nothing earned yet this month.' : m.kept >= 0 ? `${Math.round(m.keptShare * 100)}% of what the business earned was kept.` : 'More went out than came in.'} delta={m.prev && !m.running ? pctDelta(m.kept, m.prev.kept) : null} />
         <div className="flex-none w-px self-stretch max-md:hidden" style={{ background: 'var(--accent-line)' }} />
         <Big testid="mh-owed" tone={AMBER} dashed label="Clients still owe" value={money(m.stillOwed)} line={`Unpaid on ${m.owedFiles} file${m.owedFiles === 1 ? '' : 's'}. Not in the numbers on the left until they pay.`} />
       </div>
+
+      <MonthGlance month={month} />
 
       <div className="grid gap-4 mt-5 max-lg:grid-cols-1" style={{ gridTemplateColumns: '1.1fr 1fr' }}>
         <Panel title={`${m.label} in plain words`} subtitle="Read this first — it says the same thing as the cards, in sentences" testid="mh-story">
@@ -159,7 +162,7 @@ export function MoneyHome({ go }: { go: (tab: string) => void }) {
         </Panel>
 
         <Panel title="Coming up — next 7 days" subtitle="Money due in from clients, and money due out" testid="mh-soon"
-          action={<button className="btn btn-sm" onClick={() => go('payouts')}>Money going out →</button>} flush>
+          action={<button className="btn btn-sm" onClick={() => go('payouts')}>Money →</button>} flush>
           <div className="grid grid-cols-2 gap-3 p-4 pb-2">
             <div className="rounded-xl p-3" style={{ background: 'color-mix(in srgb, hsl(152 62% 32%) 8%, white)' }}><div className="text-[11px] uppercase font-bold tracking-wide" style={{ color: GREEN }}>Due in</div><div className="font-display text-[20px] font-semibold" style={{ color: GREEN }}>{money(m.soonIn)}</div></div>
             <div className="rounded-xl p-3" style={{ background: 'color-mix(in srgb, hsl(352 62% 44%) 8%, white)' }}><div className="text-[11px] uppercase font-bold tracking-wide" style={{ color: RED }}>Due out</div><div className="font-display text-[20px] font-semibold" style={{ color: RED }}>{money(m.soonOut)}</div></div>

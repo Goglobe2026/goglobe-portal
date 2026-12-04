@@ -18,6 +18,8 @@ const JOBS: { id: string; icon: string; title: string; hint: string; tone: strin
   { id: 'move',     icon: '🔁', title: 'Move money',      hint: 'Cash ↔ bank ↔ savings',             tone: '#2B5FAE', job: { kind: 'move' } },
   { id: 'loan',     icon: '🤝', title: 'Loans',           hint: 'Given, taken or paid back',         tone: '#9A6212', job: { go: 'accounts', view: 'loans' } },
   { id: 'personal', icon: '👤', title: 'Personal',        hint: 'Taken for personal use',            tone: '#6B4FA3', job: { kind: 'out', cat: PERSONAL_CATEGORY } },
+  { id: 'pay',      icon: '💼', title: 'Salaries & bonuses', hint: 'Pay run, rewards, targets',      tone: '#0B6E4F', job: { go: 'payroll' } },
+  { id: 'commission', icon: '🏅', title: 'Pay commission', hint: 'Pick clients, add to salary',      tone: '#8A5A12', job: { go: 'commission' } },
   { id: 'owed',     icon: '⏳', title: 'Who owes us',     hint: 'Balances and reminders',            tone: '#C9731E', job: { go: 'billing' } },
   { id: 'accounts', icon: '🏦', title: 'Account balances', hint: 'Every account and statement',      tone: '#1F7A8C', job: { go: 'accounts', view: 'accounts' } },
   { id: 'month',    icon: '🔒', title: 'Close the month', hint: 'Check, lock, carry forward',        tone: '#3B4A8C', job: { go: 'closing' } },
@@ -34,7 +36,7 @@ export function FinanceActions({ go }: { go: (tab: string) => void }) {
   }
   return (
     <Panel title="What do you want to do?" subtitle="Press one — that is all" testid="fin-actions">
-      <div className="grid gap-3 grid-cols-4 max-md:grid-cols-2" data-testid="fin-job-grid">
+      <div className="grid gap-3 grid-cols-5 max-lg:grid-cols-4 max-md:grid-cols-2" data-testid="fin-job-grid">
         {JOBS.map(j => (
           <button key={j.id} onClick={() => run(j.job)} data-testid={`fa-${j.id}`}
             className="rounded-2xl px-3 py-4 transition-all hover:-translate-y-0.5 hover:shadow-lg flex flex-col items-center text-center gap-1.5"

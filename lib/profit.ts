@@ -2,16 +2,20 @@ import type { Case, Transaction, Lead, PayRun, Loan, PersonalExpense, Appointmen
 import { computeMonth, caseCharge, closedOn, shiftMonth, monthEnd, isFinancing } from './finance';
 import { forecast, type Forecast } from './paymentPlan';
 import { caseCost } from './caseBook';
+import { payrollCostFor, isPayrollTx } from './payrollCalc';
 
 // ---------------------------------------------------------------------------
 // Profit & Growth.
 //
-// Net profit here is the same cash-basis picture the Monthly Closing uses:
-// what was actually received in the month minus what was actually paid out in
-// the month. A payment is counted in the month it arrives, never when a file is
-// booked. Everything that looks like money but is not profit (what clients
-// still owe, salaries approved but unpaid, loans, the owner's personal spending)
-// is shown on its own, "kept apart", so it can never inflate or hide the profit.
+// Net profit here is a cash picture with one honest exception for pay: money
+// received in the month minus money paid out in the month — a client payment is
+// counted in the month it arrives, never when a file is booked — EXCEPT salary,
+// commission and bonus, which belong to the month the work was done in. October's
+// salary paid on 5 November is an October cost, and October salary that has not
+// been paid yet still counts in October as "still to pay". Everything else that
+// looks like money but is not profit (what clients still owe, loans, the owner's
+// personal spending) is shown on its own, "kept apart", so it can never inflate
+// or hide the profit.
 // ---------------------------------------------------------------------------
 
 export const PASS_THROUGH_CATEGORIES = ['Embassy fees'];                       // paid to the embassy on the client's behalf
@@ -40,6 +44,7 @@ export interface Statement {
   clientMoney: number; otherIncome: number; totalIn: number;
   passThrough: number; serviceIncome: number;
   salaries: number; commissionsBonuses: number; advances: number; staffTotal: number;
+  staffPaid: number; staffToPay: number;      // of the staff cost: already paid out / still to be paid (its pay run is not paid yet)
   referral: number; advertising: number; office: number; officeRows: Row[];
   totalOut: number; netProfit: number; margin: number | null;
 }
@@ -48,14 +53,16 @@ const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
 export function statementFor(month: string, d: Pick<ProfitInput, 'transactions' | 'cases' | 'payRuns'>, todayIso: string): Statement {
   const f = computeMonth(month, d.transactions, d.cases, d.payRuns, todayIso);
-  const expenses = d.transactions.filter(t => t.type === 'Expense' && t.date.slice(0, 7) === month && !isFinancing(t));
+  // Pay is counted in its salary month (paid or still to pay); everything else in the month it was paid.
+  const expenses = d.transactions.filter(t => t.type === 'Expense' && t.date.slice(0, 7) === month && !isFinancing(t) && !isPayrollTx(t));
+  const pc = payrollCostFor(month, d.transactions, d.payRuns);
   const by = (g: ExpenseGroup) => expenses.filter(t => groupOfExpense(t.category) === g);
   const cat = (name: string) => sum(expenses.filter(t => t.category === name).map(t => t.amount));
   const passThrough = sum(by('passThrough').map(t => t.amount));
-  const salaries = cat('Salary');
+  const salaries = pc.paid.Salary + pc.toPay.Salary;
   const advances = cat('Staff advance');
-  const staffTotal = sum(by('staff').map(t => t.amount));
-  const commissionsBonuses = staffTotal - salaries - advances;
+  const commissionsBonuses = pc.total - salaries;
+  const staffTotal = salaries + commissionsBonuses + advances;
   const referral = sum(by('referral').map(t => t.amount));
   const advertising = sum(by('advertising').map(t => t.amount));
   const officeTx = by('office');
@@ -63,14 +70,16 @@ export function statementFor(month: string, d: Pick<ProfitInput, 'transactions' 
   const rows = new Map<string, number>();
   officeTx.forEach(t => rows.set(t.category, (rows.get(t.category) || 0) + t.amount));
   const officeRows = Array.from(rows.entries()).map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total);
-  const totalIn = f.totalIn; const totalOut = f.totalOut;
+  const totalIn = f.totalIn;
+  const totalOut = passThrough + staffTotal + referral + advertising + office;
   const serviceIncome = totalIn - passThrough;
   const netProfit = totalIn - totalOut;
   return {
     month, end: f.end,
     clientMoney: f.collections, otherIncome: f.otherIncome, totalIn,
     passThrough, serviceIncome,
-    salaries, commissionsBonuses, advances, staffTotal, referral, advertising, office, officeRows,
+    salaries, commissionsBonuses, advances, staffTotal, staffPaid: pc.paidTotal + advances, staffToPay: pc.toPayTotal,
+    referral, advertising, office, officeRows,
     totalOut, netProfit, margin: serviceIncome > 0 ? netProfit / serviceIncome : null,
   };
 }

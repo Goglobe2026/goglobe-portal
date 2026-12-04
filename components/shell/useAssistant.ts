@@ -75,7 +75,7 @@ export function useAssistantData(): { build: () => AssistantData; role: 'head' |
     return {
       todayIso: today(), nowMs: Date.now(), role, staffId: role === 'head' ? '' : staffId,
       transactions: x.transactions, cases: x.cases, leads: x.leads, payRuns: x.payRuns, loans: x.loans, personalExpenses: x.personalExpenses,
-      appointments: x.appointments, team: x.team, bankAccounts: x.bankAccounts, monthlyClosings: x.monthlyClosings, transfers: x.transfers,
+      appointments: x.appointments, team: x.team, bankAccounts: x.bankAccounts, monthlyClosings: x.monthlyClosings, transfers: x.transfers, bills: x.bills, referralAgents: x.referralAgents,
       complaints: x.complaints, requests: x.requests, groupTours: x.groupTours, followUpTemplates: x.followUpTemplates, rateCard: x.rateCard, staffTargets: x.staffTargets,
     };
   };

@@ -146,9 +146,10 @@ export function ProfitGrowth() {
           <tbody>
             <tr><th style={{ ...th, textTransform: 'uppercase', letterSpacing: '.03em' }}>Money out</th><th style={{ ...th, ...right, textTransform: 'uppercase', letterSpacing: '.03em' }}>Amount</th></tr>
             <Line2 k="passThrough" label={<>Embassy fees paid for clients <span style={{ color: MUTED, fontSize: 12.5 }}>(passes through — collected from the client, paid on)</span></>} value={st.passThrough} sign="−" />
-            <Line2 k="salaries" label="Salaries paid" value={st.salaries} sign="−" />
+            <Line2 k="salaries" label="Salaries for this month" value={st.salaries} sign="−" />
             {st.commissionsBonuses > 0 && <Line2 k="commissionsBonuses" label="Commissions, bonuses and appreciation to staff" value={st.commissionsBonuses} sign="−" />}
             {st.advances > 0 && <Line2 k="advances" label="Salary advances given" value={st.advances} sign="−" />}
+            {st.staffToPay > 0 && <Line2 k="staffToPay" label="…of the staff pay above, not paid out yet (still to pay)" value={st.staffToPay} sub indent />}
             {st.referral > 0 && <Line2 k="referral" label="Referral agent commissions" value={st.referral} sign="−" />}
             <Line2 k="advertising" label="Advertising (ads and campaigns)" value={st.advertising} sign="−" />
             <Line2 k="office" label="Rent, utilities and other office costs" value={st.office} sign="−" />
@@ -186,7 +187,7 @@ export function ProfitGrowth() {
             ) : 'Every file is fully paid.'}
           </Kept>
           <Kept k="payroll" title="Salaries approved but not paid yet" value={money(kept.unpaidPayroll)} tone={kept.unpaidPayroll > 0 ? '#8a5a12' : GREEN}>
-            {kept.unpaidPayroll > 0 ? `${kept.unpaidPayrollStaff} staff. Leaves your cash when you pay it — then it counts as a cost in that month. As of today.` : 'Nothing waiting. As of today.'}
+            {kept.unpaidPayroll > 0 ? `${kept.unpaidPayrollStaff} staff. Already counted as a cost in the month it was earned; it leaves your account when you pay it. As of today.` : 'Nothing waiting. As of today.'}
           </Kept>
           <Kept k="referral" title="Referral commission earned, not paid" value={money(kept.referralOwed)} tone={kept.referralOwed > 0 ? '#8a5a12' : GREEN}>
             {kept.referralOwed > 0 ? `${kept.referralFiles} file${kept.referralFiles === 1 ? '' : 's'}. Counts as a cost when it is paid. As of today.` : 'Nothing owed to agents. As of today.'}

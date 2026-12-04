@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Primitives';
 import { Panel, BarList, Callout } from '@/components/ui/Kit';
 import { useToast } from '@/components/ui/Toast';
 import { EntryModal, SetupDialog } from './DailyBookForms';
+import { ChatPasteModal } from './ChatPasteModal';
 
 // The Daily Book: one day at a time. Every account with its opening and closing balance, every entry of the day with its
 // voucher number and the account it touched, the cash count that closes the day, and — kept apart from the money we hold —
@@ -56,6 +57,7 @@ export function DailyBook({ go }: { go: (tab: string) => void }) {
   const [date, setDate] = useState(todayStr);
   const [modal, setModal] = useState<null | { kind: MoveKind; edit?: Movement; cat?: string }>(null);
   const [setup, setSetup] = useState(false);
+  const [paste, setPaste] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const tracked = useMemo(() => trackedAccounts(bankAccounts), [bankAccounts]);
   const start = booksStart(bankAccounts);
@@ -186,6 +188,7 @@ export function DailyBook({ go }: { go: (tab: string) => void }) {
           <button className="btn btn-primary" onClick={() => setModal({ kind: 'in' })} data-testid="db-add-in">+ Money in</button>
           <button className="btn btn-primary" onClick={() => setModal({ kind: 'out' })} data-testid="db-add-out">+ Money out</button>
           <button className="btn" onClick={() => setModal({ kind: 'move' })} data-testid="db-add-move">⇄ Move money</button>
+          <button className="btn" onClick={() => setPaste(true)} data-testid="db-paste" title="Paste the day’s expense messages from the WhatsApp group">📋 Paste from WhatsApp</button>
           <button className="btn" onClick={() => setModal({ kind: 'out', cat: PERSONAL_CATEGORY })} data-testid="db-add-personal" title="Money the Head Manager takes for personal use — not a business cost">Personal withdrawal</button>
           <button className="btn btn-ghost" onClick={copySummary} data-testid="db-copy">Copy summary</button>
           <button className="btn btn-ghost" onClick={() => printSheet()} data-testid="db-print">Print</button>
@@ -359,6 +362,9 @@ export function DailyBook({ go }: { go: (tab: string) => void }) {
 
       <Modal open={!!modal} onClose={() => setModal(null)}>
         {modal && <EntryModal kind={modal.kind} edit={modal.edit} startCategory={modal.cat} startDate={date} onClose={() => setModal(null)} go={go} />}
+      </Modal>
+      <Modal open={paste} onClose={() => setPaste(false)} wide>
+        {paste && <ChatPasteModal onClose={() => setPaste(false)} />}
       </Modal>
       <SetupDialog open={setup} onClose={() => setSetup(false)} />
     </div>

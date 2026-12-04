@@ -9,8 +9,8 @@ import { ProfitGrowth } from './ProfitGrowth';
 import { MonthlyClosing } from './MonthlyClosing';
 
 // Finance has five places, listed once in the left menu (nothing is repeated across the top of the page):
-//   Finance Home · Daily Book · Who Owes Us · Money Going Out · Monthly Report
-// "profit" and "closing" are two views of Monthly Report; "reports" is the old name of the Daily Book's last view.
+//   Money · Daily Book · Who Owes Us · Salaries & Bonuses · Monthly Report
+// "payouts" is the old address of Money; "profit" and "closing" are two views of Monthly Report; "reports" is the old name of the Daily Book's last view.
 export const FINANCE_TABS: string[] = ['money', 'accounts', 'billing', 'payouts', 'profit', 'closing', 'reports'];
 
 export function FinanceFrame({ children }: { tab?: string; go?: (id: string) => void; children: ReactNode }) {

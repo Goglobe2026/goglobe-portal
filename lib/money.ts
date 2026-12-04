@@ -1,4 +1,4 @@
-import type { TeamMember, BankAccount, MonthlyClosing, Transfer } from './types';
+import type { TeamMember, BankAccount, MonthlyClosing, Transfer, Bill, ReferralAgent } from './types';
 import { totalFunds } from './dailybook';
 import { computeMonth, monthLabel, shiftMonth, monthEnd, daysBetween, closingDueDate } from './finance';
 import { statementFor, keptApart, trend, compare, type ProfitInput, type TrendPoint } from './profit';
@@ -22,6 +22,8 @@ import { upcomingPayouts, expectedCollections } from './payouts';
 export interface MoneyInput extends ProfitInput {
   team: TeamMember[]; bankAccounts: BankAccount[]; monthlyClosings: MonthlyClosing[];
   transfers?: Transfer[];     // moves between our own accounts (Daily Book); missing = none
+  bills?: Bill[];             // bills and dues (rent, electricity…); missing = none
+  referralAgents?: ReferralAgent[];
 }
 
 export interface SpendGroup { id: 'staff' | 'passThrough' | 'advertising' | 'referral' | 'office'; label: string; note: string; amount: number }
@@ -73,7 +75,7 @@ export function moneyHome(month: string, d: MoneyInput, todayIso: string): Money
 
   // What is late and what is due soon only makes sense from today's point of view.
   const inn = expectedCollections(d.cases, d.appointments, todayIso, 2);
-  const out = upcomingPayouts({ cases: d.cases, team: d.team, payRuns: d.payRuns }, todayIso, 2);
+  const out = upcomingPayouts({ cases: d.cases, team: d.team, payRuns: d.payRuns, bills: d.bills, referralAgents: d.referralAgents }, todayIso, 2);
   const week = shiftDay(todayIso, 7);
 
   const soon: SoonItem[] = [];
@@ -81,7 +83,7 @@ export function moneyHome(month: string, d: MoneyInput, todayIso: string): Money
     if (ch.status === 'Overdue' || (ch.due && ch.due <= week)) soon.push({ kind: 'in', date: ch.due, who: ch.name, what: ch.label, amount: ch.remaining });
   });
   [...out.overdue.items, ...out.months.flatMap(m => m.items)].forEach(it => {
-    if (it.date && it.date <= week) soon.push({ kind: 'out', date: it.date, who: it.who, what: `${it.kind}${it.sure ? '' : ' (estimate)'}`, amount: it.amount });
+    if (it.date && it.date <= week) soon.push({ kind: 'out', date: it.date, who: it.who, what: it.kind === 'Bill' ? it.detail.replace(/ \(repeats.*$/, '') : `${it.kind}${it.sure ? '' : ' (estimate)'}`, amount: it.amount });
   });
   soon.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || b.amount - a.amount);
 

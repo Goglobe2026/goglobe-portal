@@ -88,8 +88,8 @@ export function EntryModal({ kind, edit, startDate, startCategory, onClose, go }
       <ModalTitle>{edit ? `Change entry${edit.voucher ? ` — ${edit.voucher}` : ''}` : TITLE[kind]}</ModalTitle>
       {kind === 'in' && !edit && (
         <Callout tone="info" title="Money from a client?">
-          <span className="text-[13px]">Record it on the client’s file (<b>Cases → Record payment</b>) so their balance goes down by itself — you choose the account there too. Use this form for other money coming in.</span>
-          {go && <div className="mt-2"><button className="btn btn-sm" onClick={() => { onClose(); go('billing'); }}>Open “Who owes us” →</button></div>}
+          <span className="text-[13px]">Press <b>Received</b> next to the client on the <b>Money</b> page (or <b>Cases → Record payment</b>) so their balance goes down by itself — you choose the account there too. Use this form for other money coming in.</span>
+          {go && <div className="mt-2"><button className="btn btn-sm" onClick={() => { onClose(); go('money'); }}>Show the clients who owe us →</button></div>}
         </Callout>
       )}
       <div className="grid grid-cols-2 gap-3 mt-3">

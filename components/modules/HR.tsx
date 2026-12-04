@@ -238,12 +238,13 @@ function AdjustForm({ staff, type, onClose }: { staff: TeamMember; type: 'Bonus'
   function save() {
     if (amount <= 0) { toast('Enter an amount'); return; }
     setAdjustments(prev => [...prev, { id: genId('adj'), staffId: staff.id, type, amount, reason, date: today() }]);
-    setTransactions(prev => [...prev, {
-      id: genId('tx'), date: today(), type: type === 'Bonus' ? 'Expense' : 'Income',
-      category: type === 'Bonus' ? 'Appreciation bonus' : 'Fine deduction', party: staff.name, amount, note: reason,
-    }]);
+    // An appreciation bonus is paid with the salary (it appears in the pay run as "Appreciation"), so it is NOT also written as a
+    // cash expense here — that used to count it twice. A fine still records its income entry as before.
+    if (type === 'Fine') {
+      setTransactions(prev => [...prev, { id: genId('tx'), date: today(), type: 'Income', category: 'Fine deduction', party: staff.name, amount, note: reason }]);
+    }
     logActivity(`${type === 'Bonus' ? 'Appreciation bonus' : 'Fine'} — ${staff.name}, ${money(amount)}${reason ? ' (' + reason + ')' : ''}`);
-    toast(type === 'Bonus' ? 'Appreciation bonus recorded' : 'Fine recorded');
+    toast(type === 'Bonus' ? `Appreciation bonus saved — it is paid with the ${new Date().toLocaleDateString('en-GB', { month: 'long' })} salary` : 'Fine recorded');
     onClose();
   }
 

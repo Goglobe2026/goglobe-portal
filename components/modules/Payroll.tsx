@@ -11,7 +11,15 @@ import { printSheet } from '@/lib/printSheet';
 import { rupeesInWords } from '@/lib/moneyWords';
 import { monthLabel, shiftMonth, monthEnd, proRataFor, payrollDueDate, daysBetween, casesClosedBy, collectedFor, dueCaseBonuses, applicantsOf, PAYROLL_DAY } from '@/lib/finance';
 import { exportToCsv } from '@/lib/csv';
-import type { TeamMember, PayrollCategory, PayRun, PayrollLine, PayLineItem, PayAttendance, StaffAdvance, Transaction, AttendanceRecord } from '@/lib/types';
+import { lineGross, lineDed, lineNet, attendanceFor, allocateLine, isLoanRecovery, autoCommission } from '@/lib/payrollCalc';
+import { parseRewards, ladderFor, STEP_LABEL, stepNote } from '@/lib/rewards';
+import { isOpen, remaining, recordPayment } from '@/lib/loans';
+import { Appraisal } from './Appraisal';
+import { CommissionTab } from './SalaryCommission';
+import { RewardsTab } from './SalaryRewards';
+import { StaffLoans } from './SalaryLoans';
+import { MonthGlance } from './MonthGlance';
+import type { TeamMember, PayrollCategory, PayRun, PayrollLine, PayLineItem, StaffAdvance, Transaction } from '@/lib/types';
 
 const ARIAL = 'Arial, Helvetica, sans-serif';
 const NAVY = 'var(--accent-ink)';
@@ -33,53 +41,43 @@ export const DEFAULT_PAYROLL_CATEGORIES: PayrollCategory[] = [
   { id: 'cat_fine', name: 'Fines', kind: 'Deduction', mode: 'Variable', posting: 'Salary', active: true, builtin: true },
   { id: 'cat_absence', name: 'Absence deduction', kind: 'Deduction', mode: 'Variable', posting: 'Salary', active: true, builtin: true },
   { id: 'cat_advance', name: 'Advance recovery', kind: 'Deduction', mode: 'Variable', posting: 'Salary', active: true, builtin: true },
+  { id: 'cat_loan', name: 'Loan recovery', kind: 'Deduction', mode: 'Variable', posting: 'Salary', active: true, builtin: true },
   { id: 'cat_tax', name: 'Income tax', kind: 'Deduction', mode: 'Fixed', posting: 'Salary', active: true },
   { id: 'cat_pf', name: 'Provident fund', kind: 'Deduction', mode: 'Fixed', posting: 'Salary', active: true },
   { id: 'cat_eobi', name: 'EOBI', kind: 'Deduction', mode: 'Fixed', posting: 'Salary', active: true },
 ];
 
-export const lineGross = (l: PayrollLine) => l.items.filter(i => i.kind === 'Earning').reduce((s, i) => s + i.amount, 0);
-export const lineDed = (l: PayrollLine) => l.items.filter(i => i.kind === 'Deduction').reduce((s, i) => s + i.amount, 0);
-export const lineNet = (l: PayrollLine) => lineGross(l) - lineDed(l);
+export { lineGross, lineDed, lineNet };
 const runTotals = (r: PayRun) => r.lines.reduce((a, l) => ({ gross: a.gross + lineGross(l), ded: a.ded + lineDed(l), net: a.net + lineNet(l), paid: a.paid + (l.paid ? lineNet(l) : 0) }), { gross: 0, ded: 0, net: 0, paid: 0 });
 
-// Mon–Sat working week. Attendance is shown to help you decide on deductions;
-// it never deducts anything by itself.
-function attendanceFor(t: TeamMember, month: string, attendance: AttendanceRecord[], todayStr: string): PayAttendance {
-  const [y, m] = month.split('-').map(Number);
-  const days = new Date(y, m, 0).getDate();
-  let workingDays = 0; let elapsedDays = 0;
-  for (let d = 1; d <= days; d++) {
-    if (new Date(y, m - 1, d).getDay() === 0) continue;
-    const iso = `${month}-${String(d).padStart(2, '0')}`;
-    workingDays++;
-    if (iso <= todayStr && iso <= monthEnd(month) && (!t.contractStart || iso >= t.contractStart) && (!t.lastWorkingDay || iso <= t.lastWorkingDay)) elapsedDays++;
-  }
-  const recs = attendance.filter(a => a.staffId === t.id && a.date.slice(0, 7) === month);
-  const leave = recs.filter(a => a.onApprovedLeave).length;
-  const present = recs.filter(a => a.checkIn && !a.onApprovedLeave).length;
-  const absent = Math.max(0, elapsedDays - present - leave);
-  return { workingDays, elapsedDays, present, leave, absent, suggestedDeduction: workingDays ? Math.round((t.salary / workingDays) * absent) : 0 };
-}
-
-export function Payroll() {
+export type SalaryTab = 'run' | 'commission' | 'wins' | 'appraisal' | 'loans' | 'reports' | 'setup';
+export function Payroll({ start = 'run' }: { start?: SalaryTab }) {
   const { payrollCategories, setPayrollCategories } = useAppData();
-  const [tab, setTab] = useState<'run' | 'profiles' | 'categories' | 'advances' | 'reports'>('run');
+  const [tab, setTab] = useState<SalaryTab>(start);
+  const [commissionFor, setCommissionFor] = useState('');
+  const [setupView, setSetupView] = useState<'profiles' | 'categories'>('profiles');
   useEffect(() => { if (payrollCategories.length === 0) setPayrollCategories(DEFAULT_PAYROLL_CATEGORIES); }, [payrollCategories.length, setPayrollCategories]);
-  const tabs: [typeof tab, string][] = [['run', 'Pay Run'], ['profiles', 'Pay Profiles'], ['categories', 'Pay Categories'], ['advances', 'Advances'], ['reports', 'Reports']];
+  const tabs: [SalaryTab, string][] = [['run', 'Pay Run'], ['commission', 'Commission'], ['wins', 'Small Wins & Bonuses'], ['appraisal', 'Targets & Appraisal'], ['loans', 'Advances & Loans'], ['reports', 'Reports'], ['setup', 'Set-up']];
   return (
-    <div style={{ fontFamily: ARIAL }}>
+    <div style={{ fontFamily: ARIAL }} data-testid="salary-hub">
       <div className="flex gap-2 flex-wrap mb-5" style={{ borderBottom: '1px solid #DCE5E0', paddingBottom: 12 }}>
         {tabs.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className="btn"
+          <button key={k} onClick={() => setTab(k)} className="btn" data-testid={`sal-tab-${k}`}
             style={{ fontSize: 15, padding: '9px 18px', fontWeight: 700, background: tab === k ? NAVY : '#fff', color: tab === k ? '#fff' : NAVY, borderColor: tab === k ? NAVY : '#DCE5E0' }}>{label}</button>
         ))}
       </div>
-      {tab === 'run' && <PayRunTab />}
-      {tab === 'profiles' && <ProfilesTab />}
-      {tab === 'categories' && <CategoriesTab />}
-      {tab === 'advances' && <AdvancesTab />}
+      {tab === 'run' && <PayRunTab onCommission={id => { setCommissionFor(id); setTab('commission'); }} />}
+      {tab === 'commission' && <CommissionTab initialStaff={commissionFor} />}
+      {tab === 'wins' && <RewardsTab />}
+      {tab === 'appraisal' && <Appraisal />}
+      {tab === 'loans' && <><StaffLoans /><div className="mt-8"><AdvancesTab /></div></>}
       {tab === 'reports' && <ReportsTab />}
+      {tab === 'setup' && (
+        <>
+          <div className="seg mb-4"><button className={setupView === 'profiles' ? 'on' : ''} onClick={() => setSetupView('profiles')} data-testid="sal-setup-profiles">Pay Profiles</button><button className={setupView === 'categories' ? 'on' : ''} onClick={() => setSetupView('categories')} data-testid="sal-setup-categories">Pay Categories</button></div>
+          {setupView === 'profiles' ? <ProfilesTab /> : <CategoriesTab />}
+        </>
+      )}
     </div>
   );
 }
@@ -87,11 +85,11 @@ export function Payroll() {
 // ======================================================================
 // PAY RUN
 // ======================================================================
-function PayRunTab() {
-  const { team, setTeam, cases, setCases, transactions, setTransactions, adjustments, attendance, payrollCategories, payRuns, setPayRuns, staffAdvances, setStaffAdvances, bankAccounts, logActivity } = useAppData();
+function PayRunTab({ onCommission }: { onCommission: (staffId: string) => void }) {
+  const { team, setTeam, cases, setCases, transactions, setTransactions, adjustments, attendance, payrollCategories, payRuns, setPayRuns, staffAdvances, setStaffAdvances, bankAccounts, logActivity, loans, setLoans, transfers, rewardSettings } = useAppData();
   const toast = useToast();
   const todayStr = today();
-  const [month, setMonth] = useState(shiftMonth(todayStr.slice(0, 7), -1));
+  const [month, setMonth] = useState(() => (payRuns.filter(r => r.status !== 'Paid').map(r => r.month).sort()[0]) || shiftMonth(todayStr.slice(0, 7), -1));
   const [payDate, setPayDate] = useState(todayStr);
   const payAccounts = trackedAccounts(bankAccounts);
   const [payAccount, setPayAccount] = useState('');   // empty = the default account
@@ -126,30 +124,45 @@ function PayRunTab() {
 
     // Performance: whatever this employee closed (by closing date) and collected in the month.
     const closedCases = casesClosedBy(cases, t.id, month);
-    const collected = collectedFor(cases, transactions, t.id, month);
-    const quota = t.monthlyQuota || 5;
-    const quotaMet = t.department !== 'Sales' || closedCases.length >= quota;
+    const ac = autoCommission(t, cases, transactions, month);
+    const collected = ac.collected; const quota = ac.quota;
     if (t.commissionPercent > 0 && collected > 0) {
-      if (quotaMet) push('cat_comm', 'Commission', 'Earning', collected * (t.commissionPercent / 100), 'Commission', { note: `${t.commissionPercent}% of ${money(collected)} collected in ${monthLabel(month)} on cases closed by ${t.name}` });
-      else notes.push(`Commission of ${money(Math.round(collected * t.commissionPercent / 100))} not added: only ${closedCases.length} of the ${quota} monthly closings reached. Add it manually if you want to pay it.`);
+      if (ac.quotaMet) push('cat_comm', 'Commission', 'Earning', collected * (t.commissionPercent / 100), 'Commission', { note: `${t.commissionPercent}% of ${money(collected)} collected in ${monthLabel(month)} on cases closed by ${t.name}${ac.collected !== collectedFor(cases, transactions, t.id, month) ? ' (clients commissioned by hand are not counted again)' : ''}` });
+      else notes.push(`Commission of ${money(Math.round(collected * t.commissionPercent / 100))} not added: only ${closedCases.length} of the ${quota} monthly closings reached. Pick the clients in the Commission tab if you want to pay it.`);
     }
     if (t.bonusPerClose > 0 && closedCases.length) {
       const fam = closedCases.reduce((s, c) => s + applicantsOf(c), 0);
       push('cat_bonus', 'Closed-case bonus', 'Earning', closedCases.length * t.bonusPerClose, 'Bonus', { note: `${closedCases.length} case${closedCases.length === 1 ? '' : 's'} closed in ${monthLabel(month)} × ${money(t.bonusPerClose)}${fam > closedCases.length ? ` (${fam} applicants)` : ''}` });
     }
-    // Bonuses attached to individual cases, each as its own line.
+    // Bonuses and commissions attached to individual clients, each as its own line.
     dueCaseBonuses(cases, t.id, month).forEach(({ caseRec, bonus }) => {
+      const later = bonus.month < month ? ` · from ${monthLabel(bonus.month)}` : '';
+      if (bonus.kind === 'Commission') {
+        push('cat_comm', 'Commission', 'Earning', bonus.amount, 'Commission', { refs: [bonus.id], note: `${bonus.note || `Commission — ${caseRec.name}`}${later}` });
+        return;
+      }
       const where = `${caseRec.name}${(caseRec.familyMembers?.length || 0) > 0 ? ` (family of ${applicantsOf(caseRec)})` : ''} · ${caseRec.referenceCode || ''}`;
-      push('cat_bonus', 'Case bonus', 'Earning', bonus.amount, 'Bonus', { refs: [bonus.id], note: `${where}${bonus.note ? ' · ' + bonus.note : ''}${bonus.month < month ? ` · from ${monthLabel(bonus.month)}` : ''}` });
+      push('cat_bonus', 'Case bonus', 'Earning', bonus.amount, 'Bonus', { refs: [bonus.id], note: `${where}${bonus.note ? ' · ' + bonus.note : ''}${later}` });
     });
+    // Step bonus: the more cases closed in the month, the bigger the bonus (only the highest step reached is paid).
+    if (closedCases.length) {
+      const lad = ladderFor(parseRewards(rewardSettings), closedCases.length);
+      if (lad.reached) push('cat_bonus', STEP_LABEL, 'Earning', lad.amount, 'Bonus', { note: stepNote(monthLabel(month), closedCases.length, lad.reached) });
+    }
 
     const adj = adjustments.filter(a => a.staffId === t.id && a.date.slice(0, 7) === month);
-    push('cat_appr', 'Appreciation', 'Earning', adj.filter(a => a.type === 'Bonus').reduce((s, a) => s + a.amount, 0), 'Appreciation');
+    const praised = adj.filter(a => a.type === 'Bonus');
+    push('cat_appr', 'Appreciation', 'Earning', praised.reduce((s, a) => s + a.amount, 0), 'Appreciation', { refs: praised.map(a => a.id), note: praised.map(a => a.reason).filter(Boolean).join(' · ') || undefined });
     // Absence fines are covered by the attendance suggestion, so they are left out here.
     push('cat_fine', 'Fines', 'Deduction', adj.filter(a => a.type === 'Fine' && !/^absent/i.test(a.reason)).reduce((s, a) => s + a.amount, 0), 'Salary');
     const adv = staffAdvances.filter(a => a.staffId === t.id && a.amount - a.recovered > 0)
       .reduce((s, a) => s + Math.min(a.monthlyRecovery || a.amount - a.recovered, a.amount - a.recovered), 0);
     push('cat_advance', 'Advance recovery', 'Deduction', adv, 'Salary');
+    // A company loan being paid back out of salary: the instalment comes off the pay and is written on the loan.
+    loans.filter(l => l.direction === 'Given' && l.recovery === 'Salary' && l.staffId === t.id && isOpen(l)).forEach(l => {
+      const per = Math.min(l.instalment || remaining(l), remaining(l));
+      push('cat_loan', 'Loan recovery', 'Deduction', per, 'Salary', { loanId: l.id, note: `Company loan of ${money(l.principal)} given ${fmtDate(l.startDate)} — ${money(Math.max(0, remaining(l) - per))} left after this` });
+    });
 
     return {
       id: genId('pl'), staffId: t.id, staffName: t.name, role: t.role, employeeId: t.employeeId, department: t.department,
@@ -193,18 +206,26 @@ function PayRunTab() {
     if (!lines.length) return;
     if (!payDate || payDate > todayStr) { toast('Choose the date the salaries were paid (today or earlier)'); return; }
     const newTx: Transaction[] = []; const recov: Record<string, number> = {};
+    const loanPays: { loanId: string; amount: number; slip: string }[] = [];
+    const acct = payAccounts.length ? { account: payAccount || defaultAccount(bankAccounts)!.id } : {};
     lines.forEach(l => {
-      const by: Record<string, number> = { Salary: 0, Commission: 0, Bonus: 0, Appreciation: 0 };
-      l.items.filter(i => i.kind === 'Earning').forEach(i => { by[i.posting] = (by[i.posting] || 0) + i.amount; });
-      let ded = lineDed(l);
-      // Deductions come out of the salary part first, then the other heads.
-      for (const k of ['Salary', 'Commission', 'Bonus', 'Appreciation']) { const take = Math.min(by[k], ded); by[k] -= take; ded -= take; }
-      Object.entries(by).forEach(([category, amount]) => {
-        if (amount > 0) newTx.push({ id: genId('tx'), date: payDate, type: 'Expense', category, party: l.staffName, amount, note: `Payroll ${monthLabel(run.month)} — ${l.slipNumber}`, ...(payAccounts.length ? { account: payAccount || defaultAccount(bankAccounts)!.id } : {}) });
+      // Each head is booked as its own expense, in the month the work was done (not the month it is paid).
+      Object.entries(allocateLine(l)).forEach(([category, amount]) => {
+        if (amount > 0) newTx.push({ id: genId('tx'), date: payDate, type: 'Expense', category, party: l.staffName, amount, note: `Payroll ${monthLabel(run.month)} — ${l.slipNumber}`, forMonth: run.month, ...acct });
       });
       const rec = l.items.find(i => i.categoryId === 'cat_advance'); if (rec) recov[l.staffId] = rec.amount;
+      l.items.filter(isLoanRecovery).forEach(i => loanPays.push({ loanId: i.loanId!, amount: i.amount, slip: l.slipNumber }));
     });
-    setTransactions(prev => [...prev, ...newTx]);
+    // A loan paid back out of salary is written on the loan too, so the balance goes down on the day the salary is paid.
+    let nextTx = [...transactions, ...newTx]; let nextLoans = loans;
+    loanPays.forEach(lp => {
+      const loan = nextLoans.find(x => x.id === lp.loanId); if (!loan || !isOpen(loan)) return;
+      const amt = Math.min(lp.amount, remaining(loan)); if (amt <= 0) return;
+      const st = recordPayment({ loans: nextLoans, transactions: nextTx, transfers }, lp.loanId, { date: payDate, amount: amt, account: acct.account, note: `Recovered from ${monthLabel(run.month)} salary — ${lp.slip}` });
+      nextLoans = st.loans; nextTx = st.transactions;
+    });
+    setTransactions(() => nextTx);
+    if (loanPays.length) setLoans(() => nextLoans);
     if (Object.keys(recov).length) setStaffAdvances(prev => prev.map(a => {
       const left = recov[a.staffId]; if (!left) return a;
       const take = Math.min(left, a.amount - a.recovered); if (take <= 0) return a;
@@ -272,6 +293,8 @@ function PayRunTab() {
         <span style={{ padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 700, color: dueInfo.color, background: '#fff', border: `1px solid ${dueInfo.color}`, whiteSpace: 'nowrap' }}>{dueInfo.text}</span>
       </div>
 
+      <div className="mb-4"><MonthGlance month={month} compact /></div>
+
       {!run && (
         <div className="card" style={{ fontSize: 15.5, lineHeight: 1.7 }}>
           <b>No pay run for {monthLabel(month)} yet.</b> Creating one calculates every staff member automatically: basic salary and allowances (pro-rated for joining or leaving mid-month), recurring items from their Pay Profile, commission on what they collected, closed-case and per-case bonuses, appreciation, fines and advance recovery. You then review, add anything extra such as overtime, approve, and pay.
@@ -313,13 +336,13 @@ function PayRunTab() {
             </table>
           </div>
           <div style={{ fontSize: 14, color: '#5B6270', marginTop: 10, lineHeight: 1.6 }}>
-            Paying a staff member records their salary, commission, bonus and appreciation as separate expenses in Accounts, so Monthly Closing picks them up automatically. Fines and advance recovery reduce what is paid out.
+            Paying a staff member records their salary, commission, bonus and appreciation as separate expenses in the Daily Book — each one counted in <b>{monthLabel(month)}</b>, the month the work was done, even if you pay it later. Fines and advance recovery reduce what is paid out; a loan recovery is written on the loan.
           </div>
         </>
       )}
 
       <Modal open={!!editId} onClose={() => setEditId(null)} wide>
-        {editId && run && <LineEditor run={run} lineId={editId} cats={cats} onClose={() => setEditId(null)} />}
+        {editId && run && <LineEditor run={run} lineId={editId} cats={cats} onClose={() => setEditId(null)} onCommission={id => { setEditId(null); onCommission(id); }} />}
       </Modal>
       <Modal open={!!slipId} onClose={() => setSlipId(null)} wide>
         {slipId && run && <PayslipView run={run} line={run.lines.find(l => l.id === slipId)!} onClose={() => setSlipId(null)} />}
@@ -331,7 +354,7 @@ function PayRunTab() {
   );
 }
 
-function LineEditor({ run, lineId, cats, onClose }: { run: PayRun; lineId: string; cats: PayrollCategory[]; onClose: () => void }) {
+function LineEditor({ run, lineId, cats, onClose, onCommission }: { run: PayRun; lineId: string; cats: PayrollCategory[]; onClose: () => void; onCommission: (staffId: string) => void }) {
   const { setPayRuns, logActivity } = useAppData();
   const line = run.lines.find(l => l.id === lineId)!;
   const [items, setItems] = useState<PayLineItem[]>(line.items.map(i => ({ ...i })));
@@ -340,7 +363,8 @@ function LineEditor({ run, lineId, cats, onClose }: { run: PayRun; lineId: strin
   const gross = items.filter(i => i.kind === 'Earning').reduce((s, i) => s + i.amount, 0);
   const ded = items.filter(i => i.kind === 'Deduction').reduce((s, i) => s + i.amount, 0);
   const a = line.attendance;
-  const usable = cats.filter(c => c.active && !c.builtin || c.id === 'cat_absence');
+  // Everything can be added by hand — commission, bonus, appreciation, fines — except the lines the system works out itself.
+  const usable = cats.filter(c => c.active && !['cat_basic', 'cat_allow', 'cat_advance', 'cat_loan'].includes(c.id));
   const pr = line.proRata;
   const [days, setDays] = useState(pr ? pr.payableDays : 0);
   function changeDays(v: number) {
@@ -410,6 +434,10 @@ function LineEditor({ run, lineId, cats, onClose }: { run: PayRun; lineId: strin
           </select></div>
         <div style={{ flex: 1, minWidth: 120 }}><label style={lbl}>Amount</label><input type="number" value={addAmt} onChange={e => setAddAmt(e.target.value)} style={inputStyle} /></div>
         <button className="btn" style={{ fontSize: 15, padding: '10px 16px' }} onClick={addItem}>Add</button>
+      </div>
+      <div className="mb-3" style={{ fontSize: 14 }}>
+        Commission for particular clients? <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => onCommission(line.staffId)} data-testid="line-pick-clients">Pick the clients →</button>
+        <span style={{ color: '#5B6270' }}> — the description is written for you and it joins this salary.</span>
       </div>
       <div className="card" style={{ background: '#FBF0DD' }}>
         <div className="flex justify-between" style={{ fontSize: 15 }}><span>Earnings</span><b>{money(gross)}</b></div>

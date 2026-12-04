@@ -23,15 +23,41 @@ Dashboard, Leads, Campaigns (budgets and ad spend), Cases (full case file with
 color-coded document checklist, discounts, quality check, manager review),
 Appointments (booked from the client's file, shown in a calendar), Pricing by country, HR Department
 (employee directory, full onboarding form, PIN reset, appreciation/fines,
-leave requests), Attendance, Payroll, Finance (Finance Home, Daily Book, Who Owes Us,
-Money Going Out, Monthly Report — accounts with numbers, each day's money in and out,
+leave requests), Attendance, Finance (Money, Daily Book, Who Owes Us,
+Salaries & Bonuses, Monthly Report — accounts with numbers, each day's money in and out,
 the cash count, loans and journal vouchers), Quality Control, Team Messages, the built-in Assistant, and
 My Portal (employee self-service).
 
 The sidebar groups every module under small headings (Marketing, Cases &
-Clients, HR, Finance, Quality & Team). Click a heading for that group's
-overview, or use the ◀ button at the top to shrink the sidebar to an icon
-strip — the choice is remembered on that computer.
+Clients, HR, Finance), one line per screen. Click a heading for that group's
+overview — every screen is always listed, nothing folds away — or use
+the ◀ button at the top to shrink the sidebar to an icon strip (remembered on that computer). Every item is a real link: **Ctrl + click**
+(Cmd + click on a Mac) or right-click → *Open in new tab* opens that screen in
+its own browser tab, so two screens can be worked side by side. Any screen can
+also be opened from its address, e.g. `/?tab=commission`.
+
+## v19 — the simple version (two doors, one Money page)
+
+* **Two separate sign-in doors.** Visit Visa signs in at the normal address (`/`), Education at `/education`. A door shows only its own
+  project — the other project is never named on it, and the team-member name list on a door holds only that project's people
+  (`/api/staff-names?project=…`). After signing in **no project name appears anywhere** (no card on the home page, no heading in the menu,
+  no badge in the top bar). `/education` always shows the Education door; "Log out" returns to the door you came from.
+* **The menu never folds.** Every screen is listed, one per row, under its heading. (An old "folded" setting left in the browser is
+  cleared.)
+* **Finance → Money is one page for the month** (it replaces *Finance Home* and *Money In & Out*; `?tab=payouts` still opens it):
+  the month at the top (**Last month**, **This month**, or any other month), what **came in**, what **went out** and what is **left**;
+  **+ Money in**, **+ Money out**, **Paste from WhatsApp**, **Personal withdrawal**; a **Finish {month}** box with five steps
+  (accounts set · money in · expenses · salaries · close the month) that tick themselves; then two columns — **Money in** on the left
+  (what was received in that month, then *Clients who still owe us* with a **Received** button and a find box) and **Money out** on the right
+  (what was paid in that month, then *Still to pay* with a **Pay** button on each line, the salaries as one line per pay day, and
+  **+ Embassy / appointment fee paid**); then *Where is our money?* and *Bills & regular payments*. Nothing is folded away. A new entry for
+  another month starts on that month's last day; **Edit** / **Remove** work on entries typed in here (client payments, salaries and
+  ad spend are changed where they were made). Entries dated before the accounts start stay in the list and the Monthly Report but do not
+  change today's balances. Loans, capital and personal withdrawals are real cash, so they are in the *Came in / Went out* totals, but every
+  such line is tagged *not income* / *not a cost* and a note says so — the Monthly Report leaves them out.
+* **Slot Desk is gone completely.** Its leftover files are replaced by empty stubs so nothing has to be deleted on GitHub.
+* Code: `components/modules/Payouts.tsx` (the Money page — the file name is kept so an upload overwrites the old one),
+  `components/shell/LoginGate.tsx` (one door), `app/education/page.tsx` (the Education door).
 
 ## Family files, closings and payroll (how the numbers work)
 
@@ -51,14 +77,49 @@ strip — the choice is remembered on that computer.
 - **Case bonus.** On any case you can give a bonus to one or more employees and
   choose the payroll month. It appears as its own "Case bonus" line on the
   payslip and is marked paid when that pay run is paid, so it never repeats.
-- **Payroll.** Salaries are paid on the **5th of the following month**
-  (September salary on 5 October). The Payroll page shows the countdown and
+- **Salaries & Bonuses (Finance).** One place for the whole pay process, with
+  tabs: *Pay Run*, *Commission*, *Small Wins & Bonuses*, *Targets & Appraisal*,
+  *Advances & Loans*, *Reports*, *Set-up*. Salaries are paid on the **5th of the following month**
+  (September salary on 5 October). The Pay Run page shows the countdown and
   whether the run was on time. Joiners and leavers are paid only for the days
   they worked: working days are Monday to Saturday, pro-rated from the
   employee's joining date and last working day, and the "Days paid" figure can
   be adjusted per employee before approval. Commission is calculated on money
   collected in the pay month on the employee's own closed cases, and needs the
-  monthly case quota to be met.
+  monthly case quota to be met. A client the Head Manager picks by hand in the
+  *Commission* tab (tick the clients, the description is written for you) is
+  paid exactly the amount set there and is left out of the automatic
+  percentage, so nobody is paid twice. It joins that month's draft pay run by
+  itself, or the pay run when it is created; a month that is already approved
+  or paid is locked, so new items go to the next month.
+- **Salary-month accounting.** Salary, commission, bonus and appreciation belong
+  to the month the work was done: October's salary paid on 5 November is an
+  October cost. Pay that is added but not yet paid already counts in its month
+  as "still to pay", so Finance Home and the Monthly Report show the real
+  picture straight away. Cash-basis figures (Month-End closing, account
+  balances) still follow the day money moved. The **"whole picture" card** on
+  Finance Home (and the short version under the Pay Run) shows, for any month:
+  money received, salaries, commission and bonuses (paid / still to pay), other
+  costs, what was kept, what is in the account today and at month-end, what
+  clients of that month still owe, the salary still to be paid out, and what
+  the account would hold once both happen.
+- **Small wins and step bonuses.** *Small Wins & Bonuses* has a menu of little
+  efforts (e.g. "Followed up every lead on time", Rs 300). One tap gives it: it
+  is added to that month's salary as *Appreciation*, shows in the employee's
+  portal and can be sent as a WhatsApp praise message (the Head Manager presses
+  send; nothing is sent automatically). The **step bonus** grows with the files
+  closed in a month (default 3 → Rs 2,000, 5 → Rs 5,000, 8 → Rs 12,000; only
+  the highest step reached is paid) and is added to the pay run. The menu and
+  the steps can be edited. A bonus given from HR → *+ Appreciation* is paid
+  with the salary too, not as a separate cash expense.
+- **Loans to staff, directors and the Head Manager.** *Advances & Loans* →
+  *+ Lend money*. Choose who is borrowing. A staff loan can be taken out of
+  each salary (set the monthly instalment): the pay run deducts it, and when
+  the salary is paid the loan balance falls and the repayment is written as
+  money coming back — never as income or a saving on salary. Every other
+  repayment is written with *Payment received* (it lands in the chosen
+  account), and *Settle the whole balance* closes the loan. Loans stay out of
+  profit.
 - **Employees** see only their own targets, case bonuses and issued payslips in
   My Portal. They cannot change them.
 
@@ -354,14 +415,12 @@ accounts, loans, pricing, targets — every list. Choosing a project shows that 
   already was (the original data folder) — nothing was moved or copied.
 * **Education Consultancy** (Study Visa Consultancy) is a **new, empty workspace**: `<data folder>/projects/education/`. It has the same
   tabs, all empty, and its home page shows four first steps (add the team · set the prices · open the accounts · start taking enquiries).
-* **Signing in.** The first screen is a welcome with a good-morning / afternoon / evening greeting (Pakistan time). The **Head Manager** picks
-  a project card (*Visit Visa Consultancy* or *Education Consultancy*), enters the PIN, and that project opens directly. A **team member**
-  does not choose a project: they press *Team member? Sign in with your name*, pick their name (listed under their project), enter their
-  PIN, and open straight into the project they work in. Only the Head Manager ever sees the project choice.
-* **Switching** (Head Manager only, after signing in): the *Projects* block at the top of the left menu, or the project cards on the home page. The page
-  reloads on the home screen, the top bar shows the project's name, and the menu heading changes — so you always know where you are.
-* **Teams.** Each project has its own team (HR Department). A team member signs in from the same login screen (names are grouped under their project) and works **only** in their project; they cannot switch. The home page lists the teams working on the
-  project you are in.
+* **Signing in (v19).** Each project has its own door: Visit Visa at `/`, Education at `/education`. The Head Manager enters the PIN on the
+  first screen of the door; a **team member** presses *Team member? Sign in with your name*, picks their name (only that door's people are
+  listed) and enters their PIN. A door never names the other project.
+* **Inside a project you only see that project** — and no project name is shown at all after sign-in. To open the other project,
+  **Log out** and use the other door (the Head Manager PIN is the same for both).
+* **Teams.** Each project has its own team (HR Department). A team member signs in from their project's door and works **only** in their project; they cannot switch.
 * **What is shared:** only the Head Manager PIN (one PIN opens every project), the logo/brand, and public links (a client's case-status
   link or QR code is looked up in every project). The website lead form (`/api/leads`) adds leads to **Visit Visa Consultancy**.
 * **Technical:** the project is written into the signed sign-in cookie, so a browser cannot change it by hand; the server then reads and
@@ -412,6 +471,8 @@ for the 12 countries you work with.
 
 ## A different look for every module, and a Finance you can read
 
+> *Older notes — since v19, Finance Home and Money In & Out are one page, **Money** (see the v19 section above).*
+
 * Every module has its own colour, banner and icon (set in `lib/moduleTheme.ts`), so you always know
   where you are. The shared building blocks are in `components/ui/Kit.tsx`.
 * **Finance has five places in the left menu** (no second row of tabs): *Finance Home · Daily Book · Who Owes Us · Money Going
@@ -428,10 +489,55 @@ for the 12 countries you work with.
   *Money in / Money out* form the most common things are **one-tap buttons** (rent, salary, utilities, internet, tea, mess & meals,
   fuel, generator fuel & gas, marketing, subscriptions & software, embassy fees, other); the full drop-down is still there.
   Account numbers (1001, 1101 …) stay in set-up and in the CSV export, but are no longer shown on the cards or in the drop-downs.
-  *Money Going Out* now starts with what still has to be paid; the sales/“our business” cards moved into a closed section at the
+  *Money In & Out* (formerly Money Going Out) now starts with what still has to be paid; the sales/“our business” cards moved into a closed section at the
   bottom (*How much business we did*). *Monthly Report* shows six growth measures (the rest under “Show all measures”), and the
   month-by-month table and the “How are these numbers worked out?” text open on demand — printing a report still includes them.
   New expense categories live in `EXPENSE_GROUPS` and the quick buttons in `QUICK_EXPENSES` (`lib/dailybook.ts`).
+
+## Bills & dues, Paste from WhatsApp and paying from the list (Finance → Money, Daily Book)
+
+> *This page is now the Money page (v19); everything below still applies to it.*
+
+One plain page for money (it replaces “Money Going Out”). From the top:
+
+- **Where is our money?** — every Daily Book account and what it holds today, the total, and what was taken out for the
+  household this month. Under it, one line says *from which date the balances count* (an account’s opening date) and how many
+  older entries are therefore not in them. Entries nobody gave an account to fall into the default (Cash) account —
+  the page counts them and a button puts all of them into the right account in one click.
+- **A clean start — 5 steps** — accounts on with today’s balances → last month closed → last month’s pay run approved → bills added →
+  daily expenses pasted. Each step is ticked by itself and has a button to the right screen.
+- **Money coming in** — what clients still owe, by the date they are expected to pay (late, this month, later, no date).
+- **Money going out** — bills, embassy / appointment fees, referral commissions, salaries and bonuses not paid yet, each in its
+  month. **Pay** (bills, referral commission) and **Paid today** (appointment fee) open one small window: date, amount, the account
+  it is paid from (with the balance after), then the expense is written in the Daily Book with a PV number. Salary and bonus lines open
+  the Pay Run. A part payment keeps the rest due.
+- **Bills & regular payments** — rent, electricity, internet, ad vendors, suppliers: title, who gets it, amount, due date, one time /
+  weekly / monthly / yearly. Late and due-soon bills are flagged here, on Finance Home and in the list of money to pay. Paying a
+  repeating bill moves it to its next date (31 → 28 → 31 does not drift). A bill paid on 10 December is a December cost; only salary,
+  commission and bonus go back to the month they were earned in.
+- **Paste from WhatsApp** (Daily Book) — paste the day’s messages from the expense group (or plain lines such as “Chai 500”). Every line
+  with an amount becomes an entry to check: category guessed from English and Roman Urdu words, amount, date from the chat, and a
+  **Household** tick (ghar, ration, bachon ki fees, dawai… are ticked by themselves) that sends it to Personal expenses instead of business costs.
+  Totals, money-in lines and amounts already in the books are left out or unticked. Nothing is saved until Save.
+
+New collection: `bills` (Head Manager only). Files: `lib/bills.ts`, `lib/chatPaste.ts`, `components/modules/{Payouts,BillsCard,PayDialog,ChatPasteModal}.tsx`.
+
+### v18 — record the money from the same page
+
+- **Received** (Money coming in) — a button on every client line. It opens the same small window as Pay, turned round: date received,
+  amount, the account it went **into** (with the balance after, going up), an “Applies to” choice when the client owes more than one
+  fee (consultation / visa service / appointment), and a note. Saving writes the same entry the client file writes — an Income entry
+  (Case payment / Appointment fee / Consultation fee) with an RV number and the account — and raises the client’s “paid” figure, so the
+  balance, the plan, the monthly report and the lists on this page all follow. More than the client owes is refused. “Where client money
+  goes” is respected: the first visa-fee payment suggests the advance account, the next ones the balance account, with the reason shown;
+  an account chosen by hand always wins.
+- **+ Embassy / appointment fee paid** (Money going out) — for a fee paid for a client that was never planned on the file. Choose the
+  client (search by name, phone or file number); a fee already planned on that file is offered first (“Pay this one”). Otherwise say what it
+  was for (appointment, embassy, courier, translation…) and the amount, then date and account in the Pay window. One save writes the
+  Expense (PV number, account) **and** the payout on the client file, already marked paid, so it counts in the file’s costs and is never
+  posted twice.
+
+Files: `lib/receive.ts`, `lib/outlayPay.ts`, `components/modules/ClientFeeModal.tsx`; `PayDialog` gained a “money in” mode.
 
 ## The Daily Book (Finance → Daily Book)
 

@@ -5,13 +5,13 @@ import { verifySessionToken, SESSION_COOKIE } from '@/lib/session';
 import type { CollectionName, TeamMember, Session, Case, PayRun, StaffTarget, TeamMessage } from '@/lib/types';
 import { ensureQueryNos, numberIncoming, postOutlaysIfDue } from '@/lib/caseAuto';
 
-const KNOWN_COLLECTIONS: (CollectionName | 'ceopin' | 'revenuegoal' | 'playbook' | 'sheetsyncurl' | 'brandsettings')[] = [
+const KNOWN_COLLECTIONS: (CollectionName | 'ceopin' | 'revenuegoal' | 'playbook' | 'sheetsyncurl' | 'brandsettings' | 'rewardsettings')[] = [
   'leads', 'cases', 'appointments', 'team', 'transactions', 'campaigns',
   'attendance', 'ratecard', 'adjustments', 'bankaccounts', 'journalvouchers',
   'requests', 'activity', 'testimonials', 'referralagents', 'grouptours',
-  'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials', 'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances', 'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings',
+  'tourmembers', 'countrynotes', 'loans', 'personalexpenses', 'clientfeedback', 'marketingmaterials', 'followuptemplates', 'invoices', 'monthlyclosings', 'payrollcategories', 'payruns', 'staffadvances', 'complaints', 'stafftargets', 'appraisals', 'announcements', 'docregister', 'letters', 'qcchecks', 'messages', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'bills', 'ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings', 'rewardsettings',
 ];
-const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings'];
+const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandsettings', 'rewardsettings'];
 
 // Collections with real financial or administrative sensitivity — off
 // limits entirely to a regular employee session, both reading and writing,
@@ -19,7 +19,7 @@ const RAW_KEYS = ['ceopin', 'revenuegoal', 'playbook', 'sheetsyncurl', 'brandset
 const ADMIN_ONLY_COLLECTIONS = [
   'bankaccounts', 'loans', 'personalexpenses', 'referralagents',
   'clientfeedback', 'journalvouchers', 'ceopin', 'revenuegoal', 'monthlyclosings', 'payrollcategories', 'staffadvances',
-  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings',
+  'complaints', 'appraisals', 'docregister', 'letters', 'leadsources', 'slotwaiting', 'slotreleases', 'slotlog', 'slotalerts', 'slotnotices', 'slotaudit', 'slotconfig', 'transfers', 'dayclosings', 'bills',
 ];
 
 // Fields stripped from 'team' records before a non-admin ever sees them —
@@ -219,7 +219,7 @@ async function _PUT(req: NextRequest, { params }: { params: Promise<{ collection
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
   }
   // Everyone can read announcements; only an admin can post or change them. The same goes for the Brand & Reviews links and targets.
-  if ((collection === 'announcements' || collection === 'brandsettings') && !admin) {
+  if ((collection === 'announcements' || collection === 'brandsettings' || collection === 'rewardsettings') && !admin) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
   }
 

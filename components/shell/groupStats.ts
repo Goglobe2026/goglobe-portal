@@ -35,19 +35,18 @@ export function useGroupStats(groupId: string): GroupStat[] {
     ];
   }
   if (groupId === 'grp-hr') {
-    const key = shiftMonth(todayStr.slice(0, 7), -1);
-    const r = payRuns.find(x => x.month === key);
-    const d = daysBetween(todayStr, payrollDueDate(key));
-    const name = monthLabel(key).split(' ')[0];
-    const pay = r?.status === 'Paid' ? 'Paid' : d < 0 ? `overdue ${-d}d` : d === 0 ? 'due today' : `due in ${d}d`;
     return [
       { label: 'Team members', value: String(team.filter(t => !t.employmentStatus || t.employmentStatus === 'Active').length) },
       { label: 'Requests waiting', value: String(requests.filter(r => r.status === 'Pending').length), tone: requests.some(r => r.status === 'Pending') ? 'warn' : 'good' },
-      { label: `${name} payroll`, value: pay, tone: r?.status === 'Paid' ? 'good' : d < 0 ? 'bad' : undefined },
     ];
   }
   if (groupId === 'grp-finance' && mh) {
+    const key = shiftMonth(todayStr.slice(0, 7), -1);
+    const r = payRuns.find(x => x.month === key);
+    const d = daysBetween(todayStr, payrollDueDate(key));
+    const pay = r?.status === 'Paid' ? 'Paid' : d < 0 ? `overdue ${-d}d` : d === 0 ? 'due today' : `due in ${d}d`;
     return [
+      { label: `${monthLabel(key).split(' ')[0]} salaries`, value: pay, tone: r?.status === 'Paid' ? 'good' : d < 0 ? 'bad' : undefined },
       { label: 'Received this month', value: money(mh.received), tone: 'good' },
       { label: 'Clients still owe', value: money(mh.stillOwed), tone: mh.stillOwed ? 'warn' : 'good' },
       { label: 'Spent this month', value: money(mh.spent) },

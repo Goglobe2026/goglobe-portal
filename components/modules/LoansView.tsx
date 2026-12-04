@@ -80,6 +80,7 @@ export function LoansView({ go }: { go?: (tab: string) => void }) {
                           <b>{l.party}</b>
                           <span className="chip" style={given ? { background: '#E4EEFB', color: 'hsl(214 70% 36%)' } : { background: '#FBEFD9', color: '#8a5a12' }}>{given ? 'We lent' : 'We borrowed'}</span>
                           {l.status === 'Paid Off' && <span className="chip" style={{ background: '#E3F4EA', color: '#0B6E4F' }}>Paid off</span>}
+                          {given && l.borrowerType && l.borrowerType !== 'Other' && <span className="chip" style={{ background: '#EEE9FA', color: '#5B3FA8' }} data-testid="loan-who-chip">{l.borrowerType}{l.recovery === 'Salary' ? ' · paid back from salary' : ''}</span>}
                         </div>
                         <div className="text-[12px] text-[var(--muted)]">since {fmtDate(l.startDate)}{l.account && acctName(l.account) ? ` · ${given ? 'left' : 'came into'} ${acctName(l.account)!.bankName}` : ''}{l.notes ? ` · ${l.notes}` : ''}</div>
                       </td>
@@ -184,12 +185,16 @@ function AccountPick({ value, onChange, label, testid }: { value: string; onChan
   );
 }
 
-function LoanForm({ onClose, onSave }: { onClose: () => void; onSave: (n: { loans: Loan[]; transactions: ReturnType<typeof useAppData>['transactions'] }) => void }) {
-  const { loans, transactions, transfers, bankAccounts } = useAppData();
+export function LoanForm({ onClose, onSave }: { onClose: () => void; onSave: (n: { loans: Loan[]; transactions: ReturnType<typeof useAppData>['transactions'] }) => void }) {
+  const { loans, transactions, transfers, bankAccounts, team } = useAppData();
   const toast = useToast();
   const tracked = trackedAccounts(bankAccounts);
   const todayStr = today();
+  const staffList = team.filter(t => t.employmentStatus !== 'Resigned' && t.employmentStatus !== 'Terminated');
   const [direction, setDirection] = useState<'Given' | 'Taken'>('Given');
+  const [who, setWho] = useState<'Other' | 'Employee' | 'Director' | 'Head Manager'>('Other');
+  const [staffId, setStaffId] = useState(staffList[0]?.id || '');
+  const [recov, setRecov] = useState<'Manual' | 'Salary'>('Manual');
   const [party, setParty] = useState('');
   const [principal, setPrincipal] = useState('');
   const [startDate, setStartDate] = useState(todayStr);
@@ -203,14 +208,23 @@ function LoanForm({ onClose, onSave }: { onClose: () => void; onSave: (n: { loan
   const amt = Number(principal) || 0;
   const after = useAfter(record ? account : '', startDate, given ? -amt : amt);
 
+  const emp = who === 'Employee' ? staffList.find(t => t.id === staffId) : undefined;
+  const partyName = !given || who === 'Other' || who === 'Director' ? party : who === 'Head Manager' ? 'Head Manager' : emp?.name || '';
+  const fromSalary = given && who === 'Employee' && recov === 'Salary';
+
   function save() {
-    const err = checkNewLoan({ party, principal: amt, startDate, instalment: Number(instalment) || 0, firstDue: firstDue || undefined }, todayStr);
+    const err = checkNewLoan({ party: partyName, principal: amt, startDate, instalment: Number(instalment) || 0, firstDue: firstDue || (fromSalary ? startDate : undefined) }, todayStr);
     if (err) { toast(err); return; }
+    if (given && who === 'Employee' && !emp) { toast('Choose the employee.'); return; }
+    if (fromSalary && !(Number(instalment) > 0)) { toast('Enter the amount to take from each salary (the instalment per month).'); return; }
     const next = addLoan({ loans, transactions, transfers }, {
-      direction, party, principal: amt, interestPercent: Number(interest) || 0, startDate, notes,
-      instalment: Number(instalment) || 0, firstDue: firstDue || undefined, account: record && account ? account : '',
+      direction, party: partyName, principal: amt, interestPercent: Number(interest) || 0, startDate, notes,
+      instalment: Number(instalment) || 0, firstDue: firstDue || (fromSalary ? startDate : undefined), account: record && account ? account : '',
     });
-    onSave({ loans: next.loans, transactions: next.transactions });
+    // who it went to, and whether it comes back through the pay run — only written for the new kinds, older loans stay as they were
+    const tag = given && who !== 'Other' ? { borrowerType: who, ...(emp ? { staffId: emp.id } : {}), recovery: (fromSalary ? 'Salary' : 'Manual') as 'Salary' | 'Manual' } : {};
+    const loansOut = Object.keys(tag).length ? next.loans.map(l => l.id === next.loan.id ? { ...l, ...tag } : l) : next.loans;
+    onSave({ loans: loansOut, transactions: next.transactions });
   }
 
   return (
@@ -222,13 +236,35 @@ function LoanForm({ onClose, onSave }: { onClose: () => void; onSave: (n: { loan
           <option value="Taken">We borrowed money — we have to pay it back</option>
         </select>
       </Field>
+      {given && (
+        <Field label="Who is borrowing?">
+          <select value={who} onChange={e => { setWho(e.target.value as typeof who); if (e.target.value !== 'Employee') setRecov('Manual'); }} data-testid="loan-who">
+            <option value="Other">Someone outside the company</option>
+            <option value="Employee">A staff member</option>
+            <option value="Director">A director</option>
+            <option value="Head Manager">The Head Manager</option>
+          </select>
+        </Field>
+      )}
+      {given && who === 'Employee' && (
+        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+          <Field label="Employee"><select value={staffId} onChange={e => setStaffId(e.target.value)} data-testid="loan-staff">{staffList.map(t => <option key={t.id} value={t.id}>{t.name} — {t.role}</option>)}</select></Field>
+          <Field label="How will it come back?">
+            <select value={recov} onChange={e => setRecov(e.target.value as 'Manual' | 'Salary')} data-testid="loan-recovery">
+              <option value="Manual">They pay it back by hand (cash or bank)</option>
+              <option value="Salary">Take it out of each salary</option>
+            </select>
+          </Field>
+        </div>
+      )}
+      {fromSalary && <div className="text-[12.5px] text-[var(--muted)] mb-2" data-testid="loan-salary-hint">The instalment below is taken out of every pay run until the loan is cleared, and the loan balance goes down on the day the salary is paid.</div>}
       <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-        <Field label={given ? 'Who borrowed it' : 'Who lent it to us'}><input value={party} onChange={e => setParty(e.target.value)} data-testid="loan-party" /></Field>
+        {(!given || who === 'Other' || who === 'Director') && <Field label={given ? (who === 'Director' ? 'Director’s name' : 'Who borrowed it') : 'Who lent it to us'}><input value={party} onChange={e => setParty(e.target.value)} data-testid="loan-party" /></Field>}
         <Field label="Loan amount (PKR)"><input type="number" value={principal} onChange={e => setPrincipal(e.target.value)} data-testid="loan-amount" /></Field>
         <Field label="Date the money was given"><input type="date" value={startDate} max={todayStr} onChange={e => setStartDate(e.target.value)} data-testid="loan-start" /></Field>
         <Field label="Interest agreed (%, optional)"><input type="number" value={interest} onChange={e => setInterest(e.target.value)} /></Field>
         <Field label="Instalment per month (optional)"><input type="number" value={instalment} onChange={e => setInstalment(e.target.value)} placeholder="e.g. 25000" data-testid="loan-inst" /></Field>
-        <Field label="First instalment due on"><input type="date" value={firstDue} min={startDate} onChange={e => setFirstDue(e.target.value)} data-testid="loan-firstdue" /></Field>
+        {!fromSalary && <Field label="First instalment due on"><input type="date" value={firstDue} min={startDate} onChange={e => setFirstDue(e.target.value)} data-testid="loan-firstdue" /></Field>}
       </div>
       <Field label="Note"><input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional — e.g. employee, supplier, partner" /></Field>
       {tracked.length > 0 && (
@@ -252,7 +288,7 @@ function LoanForm({ onClose, onSave }: { onClose: () => void; onSave: (n: { loan
   );
 }
 
-function PaymentForm({ loanId, onClose, onSave }: { loanId: string; onClose: () => void; onSave: (n: { loans: Loan[]; transactions: ReturnType<typeof useAppData>['transactions'] }, msg: string) => void }) {
+export function PaymentForm({ loanId, onClose, onSave }: { loanId: string; onClose: () => void; onSave: (n: { loans: Loan[]; transactions: ReturnType<typeof useAppData>['transactions'] }, msg: string) => void }) {
   const { loans, transactions, transfers, bankAccounts } = useAppData();
   const toast = useToast();
   const todayStr = today();
@@ -280,7 +316,8 @@ function PaymentForm({ loanId, onClose, onSave }: { loanId: string; onClose: () 
       <ModalTitle>{given ? 'Payment received' : 'Payment made'} — {loan.party}</ModalTitle>
       <div className="text-[12.5px] text-[var(--muted)] mb-3">Balance still {given ? 'to recover' : 'to pay'}: <b>{money(left)}</b>{s ? <> · next instalment <b>{fmtDate(s.nextDue)}</b>{s.overdue ? <span style={{ color: RED }}> ({money(s.behind)} behind)</span> : null}</> : null}</div>
       <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-        <Field label="Amount (PKR)"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} data-testid="lp-amount" /></Field>
+        <Field label="Amount (PKR)"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} data-testid="lp-amount" />
+          {left > 0 && Number(amount) !== left && <button type="button" className="btn btn-sm mt-1" onClick={() => setAmount(String(left))} data-testid="lp-whole">Settle the whole balance ({money(left)})</button>}</Field>
         <Field label="Date"><input type="date" value={date} max={todayStr} min={loan.startDate} onChange={e => setDate(e.target.value)} data-testid="lp-date" /></Field>
       </div>
       <AccountPick value={account} onChange={setAccount} label={given ? 'Received into' : 'Paid from'} testid="lp-account" />

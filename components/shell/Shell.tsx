@@ -3,7 +3,6 @@ import { useAppData } from '@/lib/AppDataContext';
 import { LOGO_ICON } from '@/lib/logo';
 import { useEffect, useState } from 'react';
 import { sidebarSections, findGroupForTab } from '@/lib/navGroups';
-import { PROJECTS, projectOfSession, switchProject } from '@/lib/projects';
 import { myMessageId, unreadFor } from '@/lib/messages';
 import { Icon } from '@/components/ui/icons';
 import { ModuleHero, initials } from '@/components/ui/Kit';
@@ -19,12 +18,12 @@ export const TITLES: Record<string, [string, string]> = {
   leads: ['Leads', 'Every enquiry, from first WhatsApp message to conversion'],
   leadsources: ['Lead Sources', 'One sheet link per ad form — leads, their answers and the results of each form, country by country'],
   perfwatch: ['Performance Watch', 'Flags leads nobody has touched, missed follow-ups, late or absent days and targets running behind — for every employee, automatically'],
-  adsmanager: ['Ads Manager', 'Your Meta campaigns — status, spend and leads — set against the clients they brought and what those clients have paid'],
-  campaigns: ['Campaigns', 'Ad and outreach performance, cost per lead and per conversion'],
+  adsmanager: ['Ads & Campaigns', 'Your Meta campaigns — status, spend and leads — set against the clients they brought and what those clients have paid'],
+  campaigns: ['Ads & Campaigns', 'Ad and outreach performance, cost per lead and per conversion'],
   coach: ['Sales Coach', 'What to do next with each lead, how to follow up and convert, ready-made posts — and an assistant for when you are stuck'],
   brand: ['Brand & Reviews', 'Visas approved, reviews on Google and Facebook, clients who send clients — and the monthly brand goals'],
   visafollowups: ['Visa Follow-ups', 'Every passport at the embassy or visa centre — the day count, when to ask for the status, and which visas are taking too long'],
-  testimonials: ['Success Stories', 'Client testimonials, star ratings, and your approval rate — your strongest trust signal'],
+  testimonials: ['Brand & Reviews', 'Client testimonials, star ratings, and your approval rate — your strongest trust signal'],
   'grp-cases': ['Cases & Clients', 'Active visa cases, appointments, and referral partners'],
   cases: ['Cases', 'Active and closed visa applications'],
   appointments: ['Appointments', 'Embassy dates, consultations and document collections — any time, any day'],
@@ -34,19 +33,22 @@ export const TITLES: Record<string, [string, string]> = {
   hr: ['HR Department', 'Employee records, roles, contracts, requests and performance'],
   attendance: ['Attendance', 'Check-in, check-out and duty timings, tracked daily'],
   'grp-finance': ['Finance', 'Money in, money out, and what we keep'],
-  money: ['Finance Home', 'Start here — press what you want to do, then read the month in plain words'],
+  money: ['Money', 'Money in on the left, money out on the right — for any month. Enter it once and everything else follows'],
   accounts: ['Daily Book', 'Write each day’s money in and out — every account, loans, the cash count, and the money clients will pay later kept apart'],
   billing: ['Who Owes Us', 'Every client balance still owed, who is late, and one-tap payment reminders'],
   complaints: ['Complaints & Feedback', 'Log, assign and resolve client complaints, and see what clients rate you'],
   clientdocs: ['Client Documents', 'Original documents received from clients — where each one is right now'],
-  appraisal: ['Targets & Appraisal', 'Set monthly targets, see progress, and score each employee fairly'],
+  appraisal: ['Salaries & Bonuses', 'Pay runs, commission by client, small wins and step bonuses, targets, and loans to staff — all in one place'],
+  commission: ['Salaries & Bonuses', 'Pay runs, commission by client, small wins and step bonuses, targets, and loans to staff — all in one place'],
+  rewards: ['Salaries & Bonuses', 'Pay runs, commission by client, small wins and step bonuses, targets, and loans to staff — all in one place'],
+  staffloans: ['Salaries & Bonuses', 'Pay runs, commission by client, small wins and step bonuses, targets, and loans to staff — all in one place'],
   announcements: ['Announcements', 'Notices that appear in every employee’s own portal'],
   letters: ['Letters & Certificates', 'Experience, salary, appointment and warning letters on company letterhead'],
-  payroll: ['Payroll', 'Monthly pay runs, payslips, pay categories, staff advances and payroll reports'],
+  payroll: ['Salaries & Bonuses', 'Pay runs, commission by client, small wins and step bonuses, targets, and loans to staff — all in one place'],
   profit: ['Monthly Report', 'What we kept this month, the money that is not profit kept apart, and how the business is growing'],
   closing: ['Monthly Report', 'Lock the month: cash in and out, the balance carried forward and every client balance still to collect'],
   reports: ['Daily Book', 'Write each day’s money in and out — every account, loans, the cash count, and the money clients will pay later kept apart'],
-  payouts: ['Money Going Out', 'What is leaving the account — embassy fees, salaries, bonuses and commissions — against what clients will pay'],
+  payouts: ['Money', 'Money in on the left, money out on the right — for any month. Enter it once and everything else follows'],
   pricing: ['Pricing by country', 'Consultation, visa service and appointment fees'],
   'grp-quality': ['Quality & Team', 'Check files before they go out, and talk to your team privately'],
   dailyreport: ['Daily Report', 'The whole business in one WhatsApp message — sent to you automatically every day'],
@@ -68,7 +70,6 @@ export function Shell({
   const { session, setSession, team, leads, cases, requests, clientFeedback, transactions, monthlyClosings, messages } = useAppData();
   const isCeo = session?.type === 'ceo' || (session?.type === 'employee' && !!team.find(t => t.id === session.staffId)?.isAdmin);
   const me = session?.type === 'employee' ? team.find(t => t.id === session.staffId) : null;
-  const project = projectOfSession(session);
   const title = TITLES[currentTab] || ['', ''];
   const heroStats = useHeroStats(currentTab);
   // the assistant (and anything else) can ask the portal to open a screen
@@ -95,7 +96,7 @@ export function Shell({
 
   const sections = sidebarSections();
   const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => { try { setCollapsed(localStorage.getItem('goglobe-sidebar-collapsed') === '1'); } catch { /* ignore */ } }, []);
+  useEffect(() => { try { setCollapsed(localStorage.getItem('goglobe-sidebar-collapsed') === '1'); localStorage.removeItem('goglobe-nav-folded'); } catch { /* ignore */ } }, []);
   function toggleSidebar() {
     setCollapsed(c => { const n = !c; try { localStorage.setItem('goglobe-sidebar-collapsed', n ? '1' : '0'); } catch { /* ignore */ } return n; });
   }
@@ -145,16 +146,6 @@ export function Shell({
         <nav className="flex flex-col gap-0.5">
           {isCeo ? (
             <>
-              {session?.type === 'ceo' && (
-                <>
-                  {!collapsed && <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[.12em]" style={{ color: 'rgba(255,255,255,.42)' }}>Projects</div>}
-                  {PROJECTS.map(p => (
-                    <SideLink key={p.id} id={p.id === 'visit' ? 'visa' : 'education'} label={p.name} active={p.id === project.id}
-                      collapsed={collapsed} onClick={() => (p.id === project.id ? onTabChange('hub') : void switchProject(p.id))} />
-                  ))}
-                </>
-              )}
-              {!collapsed && <div className="px-2.5 pt-3 pb-1 text-[10.5px] font-bold uppercase tracking-[.12em]" style={{ color: 'rgba(255,255,255,.42)' }} data-testid="side-project">{project.name}</div>}
               <SideLink id="dashboard" label="Dashboard" active={currentTab === 'dashboard'} collapsed={collapsed} onClick={() => onTabChange('dashboard')} />
               {session?.type === 'ceo' && <SideLink id="dailyreport" label="Daily Report" active={currentTab === 'dailyreport'} collapsed={collapsed} onClick={() => onTabChange('dailyreport')} />}
               {sections.map(sec => (
@@ -162,7 +153,7 @@ export function Shell({
                   {collapsed
                     ? <div className="mx-2 my-2.5" style={{ borderTop: '1px solid rgba(255,255,255,.10)' }} />
                     : (
-                      <button onClick={() => onTabChange(sec.groupId)} title={`Open the ${sec.label} overview`}
+                      <button onClick={() => onTabChange(sec.groupId)} title={`Open the ${sec.label} overview`} data-testid="side-section"
                         className="w-full text-left px-2.5 pt-4 pb-1.5 text-[10.5px] font-bold uppercase tracking-[.12em] hover:text-white"
                         style={{ color: currentTab === sec.groupId ? '#fff' : 'rgba(255,255,255,.42)', background: 'none', border: 'none', cursor: 'pointer' }}
                       >{sec.label}</button>
@@ -178,6 +169,7 @@ export function Shell({
               <SideLink id="myportal" label="My Portal" active={true} collapsed={collapsed} badge={unreadFor(messages, myMessageId(session))} onClick={() => {}} />
             </>
           )}
+          {!collapsed && isCeo && <div className="px-2.5 pt-3 text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,.38)' }} data-testid="side-tip">Tip: Ctrl + click any item (or right-click → open in new tab) to work on two screens side by side.</div>}
           <button onClick={logout} title="Log out" className="nav-link mt-3" style={{ color: '#F3B8B0', justifyContent: collapsed ? 'center' : undefined }}>
             <span className="nav-ico" style={{ ['--dot' as string]: '#F3B8B0' }}><Icon id="logout" size={15} /></span>
             {!collapsed && 'Log out'}
@@ -204,8 +196,6 @@ export function Shell({
             {currentTab !== 'hub' && (<><span>›</span><b className="text-[var(--ink)] truncate">{title[0]}</b></>)}
           </div>
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold px-2.5 py-1 rounded-full max-md:hidden" data-testid="project-badge" data-project={project.id}
-              style={{ background: `color-mix(in srgb, ${project.tone} 12%, white)`, color: project.tone }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: project.tone }} />{project.name}</span>
             <span className="text-[12px] text-[var(--muted)] max-md:hidden">{dateText}</span>
             {isCeo && topAction}
             <button className="btn btn-sm" onClick={() => openAssistant()} title="Ask the assistant"><span className="inline-flex items-center gap-1.5"><Icon id="assistant" size={14} />Assistant</span></button>
@@ -229,9 +219,11 @@ export function Shell({
 }
 
 function SideLink({ id, label, active, collapsed, badge, onClick }: { id: string; label: string; active: boolean; collapsed: boolean; badge?: number; onClick: () => void }) {
+  // A real link, so Ctrl/Cmd + click and "open in new tab" give a second browser tab on the same screen.
+  const plain = (e: React.MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
   return (
-    <button onClick={onClick} title={collapsed ? label : undefined} className={`nav-link ${active ? 'on' : ''}`}
-      style={{ ['--dot' as string]: dotOf(id), justifyContent: collapsed ? 'center' : undefined }}>
+    <a href={id === 'myportal' ? '/' : `/?tab=${id}`} onClick={e => { if (plain(e)) { e.preventDefault(); onClick(); } }} title={collapsed ? label : undefined} className={`nav-link ${active ? 'on' : ''}`} data-testid="side-link" data-id={id}
+      style={{ ['--dot' as string]: dotOf(id), justifyContent: collapsed ? 'center' : undefined, textDecoration: 'none' }}>
       <span className="nav-ico"><Icon id={id} size={15} /></span>
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
       {!!badge && badge > 0 && (
@@ -239,6 +231,6 @@ function SideLink({ id, label, active, collapsed, badge, onClick }: { id: string
           ? <span className="absolute top-0.5 right-1 w-2 h-2 rounded-full" style={{ background: '#FF6B5E' }} />
           : <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-full flex-none" style={{ background: '#FF6B5E', color: '#fff' }}>{badge}</span>
       )}
-    </button>
+    </a>
   );
 }

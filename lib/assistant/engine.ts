@@ -282,7 +282,7 @@ function dayPlan(c: Ctx): Reply {
     ? { t: 'p', text: L(c, `${plural(rows.length, 'thing')} need${rows.length === 1 ? 's' : ''} you today:`, `Aaj ${rows.length} cheezein aap ki tawajjoh chahti hain:`) }
     : { t: 'p', text: L(c, 'Everything is in order today — nothing is late and nothing is waiting on you.', 'Aaj sab theek hai — kuch late nahi aur aap ka intezar nahi kar raha.') }];
   if (rows.length) blocks.push({ t: 'rows', items: rows.slice(0, 8) });
-  return done(c, 'attention', blocks, { follow: ['Who owes us money?', 'How much have we received this month?', 'Who is my top agent this month?'], go: [{ tab: 'money', label: 'Finance Home' }] });
+  return done(c, 'attention', blocks, { follow: ['Who owes us money?', 'How much have we received this month?', 'Who is my top agent this month?'], go: [{ tab: 'money', label: 'Money' }] });
 }
 
 function newLeads(c: Ctx): Reply {
@@ -372,7 +372,7 @@ function moneyNow(c: Ctx): Reply {
       { label: 'Clients still owe', value: money(mh.stillOwed), sub: mh.lateNow ? `${money(mh.lateNow)} late` : 'not counted above until paid', tone: mh.lateNow ? 'bad' : 'warn', go: 'billing' },
     ] },
     { t: 'p', text: mh.story.slice(1, 3).join(' ') },
-  ], { follow: ['Finance in one minute', 'Who owes us money?', 'What do we have to pay out?'], go: [{ tab: 'money', label: 'Finance Home' }] });
+  ], { follow: ['Finance in one minute', 'Who owes us money?', 'What do we have to pay out?'], go: [{ tab: 'money', label: 'Money' }] });
 }
 
 function payoutsNow(c: Ctx): Reply {
@@ -383,7 +383,7 @@ function payoutsNow(c: Ctx): Reply {
     { t: 'p', text: L(c, `Still to pay out: ${money(mh.payoutsTotal)} in the coming months — ${money(mh.payoutsThisMonth)} this month${mh.payoutsOverdue ? `, and ${money(mh.payoutsOverdue)} is already past its date` : ''}.`, `Abhi ada karna baqi: ${money(mh.payoutsTotal)} — is mahine ${money(mh.payoutsThisMonth)}${mh.payoutsOverdue ? `, aur ${money(mh.payoutsOverdue)} ki tareekh guzar chuki hai` : ''}.`) },
     ...(out.length ? [{ t: 'rows', items: out.slice(0, 6).map(s => ({ label: `${s.who}`, value: money(s.amount), sub: `${s.what}${s.date ? ` · ${fmtDate(s.date)}` : ''}`, tone: s.date && s.date < c.d.todayIso ? 'bad' : undefined, go: 'payouts' })) } as Block] : []),
     ...(mh.unpaidPayroll ? [{ t: 'note', text: `Payroll of ${money(mh.unpaidPayroll)} is approved but not paid yet.`, tone: 'warn' } as Block] : []),
-  ], { follow: ['How do I run payroll?', 'Who owes us money?'], go: [{ tab: 'payouts', label: 'Money Going Out' }] });
+  ], { follow: ['How do I run payroll?', 'Who owes us money?'], go: [{ tab: 'money', label: 'Money' }] });
 }
 
 function bankNow(c: Ctx): Reply {
