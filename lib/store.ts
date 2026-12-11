@@ -32,8 +32,9 @@ export function runInProject<T>(project: string, fn: () => T): T {
 }
 export function currentProject(): string { return projectContext.getStore() || DEFAULT_PROJECT; }
 
-// Files that belong to the whole firm, not to one project: the Head Manager's PIN (one PIN opens every project).
-const FIRM_WIDE = ['ceopin'];
+// Files that belong to the whole firm, not to one project: the Head Manager's PIN (one PIN opens every project) and the on/off switch of the
+// public verification links (a link or QR code does not say which project it belongs to).
+const FIRM_WIDE = ['ceopin', 'verifyswitch'];
 
 function dirFor(project: string): string {
   if (project === DEFAULT_PROJECT) return DATA_DIR;

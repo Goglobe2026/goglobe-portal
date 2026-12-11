@@ -36,6 +36,16 @@ the ◀ button at the top to shrink the sidebar to an icon strip (remembered on 
 its own browser tab, so two screens can be worked side by side. Any screen can
 also be opened from its address, e.g. `/?tab=commission`.
 
+## v20 — verification links can be switched off
+
+* The public verification links (`/verify/<code>` and the QR codes on group-tour travellers) have a master switch: **Group tours → "Verification links"**
+  (also shown next to the QR in the traveller window). It is **OFF until the Head Manager switches it on**. While it is off, anyone who opens a link or
+  scans a QR code sees only a plain **"Invalid link"** error (a real HTTP 404, no GoGlobe name, no "contact us") — no name, no tour, no status — and a real code
+  looks exactly like a made-up one, so nothing can be tested or collected. This covers every link and QR code issued so far, old and new. The page also asks search engines not to index it. The QR codes themselves do not change, so they work again as soon as the
+  switch is turned on. Everybody signed in can see the state; only the Head Manager can change it. Stored in one firm-wide file (`verifyswitch.json`).
+* The client case-status link (`/case-status/<code>`) is a separate link and is not affected.
+
+
 ## v19 — the simple version (two doors, one Money page)
 
 * **Two separate sign-in doors.** Visit Visa signs in at the normal address (`/`), Education at `/education`. A door shows only its own

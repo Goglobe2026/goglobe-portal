@@ -4,6 +4,7 @@ import { useAppData } from '@/lib/AppDataContext';
 import { money, fmtDate, genId, today, REGIONS, REGION_COUNTRIES } from '@/lib/constants';
 import { Modal, ModalTitle, ModalFoot, Field, SectionHead, EmptyState, Stamp } from '@/components/ui/Primitives';
 import { QrCode } from '@/components/ui/QrCode';
+import { VerifyLinksBar } from './VerifyLinksBar';
 import { useToast } from '@/components/ui/Toast';
 import type { GroupTour, TourMember, Case } from '@/lib/types';
 import { travellersForCase, groupTravellers, peopleOnCase } from '@/lib/tourLink';
@@ -33,6 +34,7 @@ export function GroupTours() {
 
   return (
     <div>
+      <VerifyLinksBar />
       <SectionHead title="Group tours" count={`${groupTours.length} tours`} action={
         <button className="btn btn-primary ml-auto" onClick={() => setShowNew(true)}>+ Create new group tour</button>
       } />
@@ -262,6 +264,7 @@ function TourDetail({ tourId, onBack }: { tourId: string; onBack: () => void }) 
   return (
     <div>
       <button className="btn btn-sm mb-4" onClick={onBack}>← Back to all tours</button>
+      <VerifyLinksBar />
       <div className="flex justify-between items-start flex-wrap gap-3 mb-4">
         <div>
           <div className="font-mono-ui text-xs text-[var(--faint)]">{tour.tourCode}</div>
@@ -517,6 +520,7 @@ function MemberProfile({ memberId, tour, onClose }: { memberId: string; tour: Gr
 
         <div className="text-center">
           <div className="text-[11.5px] uppercase text-[var(--muted)] font-semibold mb-2">Verification QR</div>
+          <VerifyLinksBar compact />
           <QrCode value={verifyUrl} size={160} />
           <div className="font-mono-ui text-[10px] text-[var(--faint)] mt-2 break-all">{verifyUrl}</div>
           <a className="btn btn-sm w-full mt-3 block text-center" href={`/verify/${m.referenceCode}`} target="_blank">View verification page</a>

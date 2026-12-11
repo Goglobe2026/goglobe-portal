@@ -1,9 +1,23 @@
+import { notFound } from 'next/navigation';
 import { getVerificationData } from '@/lib/verify';
 import { fmtDate } from '@/lib/constants';
 import { LOGO_FULL } from '@/lib/logo';
+import { verifyLinksOn } from '@/lib/verifySwitch';
+
+export const dynamic = 'force-dynamic';
+// Never offered to search engines.
+// While the links are off the tab title is just "Invalid link" — nothing that names GoGlobe.
+export function generateMetadata() {
+  return { title: verifyLinksOn() ? 'GoGlobe Consultant' : 'Invalid link', robots: { index: false, follow: false } };
+}
 
 export default async function VerifyPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+
+  // Switched off by the Head Manager: every link and QR code ever issued (real or made up) gets the same plain "wrong link" error —
+  // a real 404 (see not-found.tsx next to this file). Nothing is looked up, nothing about GoGlobe or the booking is shown.
+  if (!verifyLinksOn()) notFound();
+
   const data = getVerificationData(code);
 
   if (!data) {
